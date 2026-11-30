@@ -81,7 +81,7 @@ one.
 | `boot_and_check.py config.yaml -p 8000` | Boots, waits for a 200, and names every feature that is configured but loaded nothing |
 | `walk_task.py --url … --config … --task-dir .` | Registers an annotator, walks the whole study, and checks the answers reached `user_state.json` **as the values it submitted**. `--grade` answers the gold and attention items from their own files and reports the verdict Potato recorded; `--answers file.json` annotates with judgements you supply instead of first options |
 | `estimate_effort.py config.yaml --rate 15` | Items, annotators needed, minutes each, total hours and cost |
-| `find_design.py --type span --with-instructions` | Searches 444 published task designs in the Potato Showcase |
+| `find_design.py --type span --with-instructions` | Searches 486 published task designs in the Potato Showcase |
 | `handover.py config.yaml --confirm` | Removes the accounts you made while testing and writes `RUNNING.md` |
 | `check_ui.py --url … --config config.yaml` | Renders every page and reports schemes below the fold, empty media, empty choice tiles, schemes with no control to answer with, answers nothing collects, what the widgets say went wrong, keybinding conflicts and schemes that never appeared. `--phase poststudy` measures a page the walk cannot reach |
 | `study_status.py --url … --task-dir .` | Progress, per-annotator pace, agreement, and what looks wrong on a **running** study |
@@ -297,8 +297,8 @@ python <skill-dir>/scripts/find_design.py --query "stance" --with-instructions
 python <skill-dir>/scripts/find_design.py --show text/argumentation-stance/argument-quality
 ```
 
-The Potato Showcase is 444 annotation task designs, most built from a published
-paper, with real label sets and real question wording — and **285 of them carry
+The Potato Showcase is 486 annotation task designs, most built from a published
+paper, with real label sets and real question wording — and **327 of them carry
 written instructions**. None of them has a `phases` block, a consent page or a
 training round, so take the questions from there and the study around them from
 `worked-example.md`. `references/finding-a-design.md` covers what to change
@@ -411,7 +411,7 @@ annotation itself and a closing survey — with every side-file format filled in
 It validates under `--strict` and boots clean. Copy it and replace the labels
 and prose.
 
-Potato also ships 261 example projects, all checked in CI:
+Potato also ships 263 example projects, all checked in CI:
 
 ```python
 from potato.server_utils.examples_manifest import search_examples
@@ -437,8 +437,8 @@ Never invent a type name. `sentiment`, `classification` and `qa` are not types.
 
 ## Config keys
 
-`references/config-keys.md` lists the 180 documented **top-level** keys.
-`references/config-keys-nested.md` lists the 624 documented **sub-keys** — the
+`references/config-keys.md` lists the 182 documented **top-level** keys.
+`references/config-keys-nested.md` lists the 675 documented **sub-keys** — the
 level where features are actually configured, and the level the generated pack
 drops. It also lists the 24 blocks whose sub-keys `--strict` does not check at
 all, where a typo is silent.
@@ -783,8 +783,8 @@ refuses a body still holding a placeholder.
 | `data-and-access.md` | Where items come from, output files, login, serving |
 | `getting-the-data-out.md` | The 72 export formats, what the CSV holds, phase data |
 | `after-annotators-start.md` | Monitoring a live study, what is safe to change, fixing things |
-| `config-keys.md` | 180 top-level keys *(generated)* |
-| `config-keys-nested.md` | 624 sub-keys, plus what is undocumented and what is unvalidated |
+| `config-keys.md` | 182 top-level keys *(generated)* |
+| `config-keys-nested.md` | 675 sub-keys, plus what is undocumented and what is unvalidated |
 | `running-a-task.md` | Backgrounding, logs, browser driving, handover |
 | `deploying.md` | Sharing, choosing a host, credentials, backups, the preflight, bundles, deploy buttons, SAML and Hugging Face sign-in, offline hosts, pulling data back |
 | `troubleshooting.md` | Symptom → cause → fix |
@@ -799,7 +799,9 @@ commands**, after the long `start` flag list.
 of the same registries this pack is generated from: `list_annotation_types`,
 `describe_annotation_type`, `list_display_types`, `describe_display_type`,
 `list_config_keys`, `describe_config_key`, `get_config_schema`, `list_examples`,
-`get_example`, `validate_config`, `preview_config`, `render_task_screenshot`.
+`get_example`, `list_plugins`, `validate_config`, `preview_config`,
+`render_task_screenshot`. `list_plugins` names the installed plugins; a
+plugin's types load only when the config lists it under `plugins`.
 Prefer them over reading the references when the server is connected —
 `describe_annotation_type` returns the required and optional fields for one type,
 which is the question the references are usually opened to answer.

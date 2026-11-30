@@ -108,6 +108,7 @@ def _counts():
         "documented_sub_keys": len(sub_docs),
         "unchecked_blocks": len(unchecked),
         "examples": load_manifest()["count"],
+        "examples_without_phases": load_manifest()["count"] - with_phases,
         "keyword_shapes": len(_kw_shapes),
         "price_rows": len(price_table),
         "jspsych_plugins": len(_jspsych_plugins),
@@ -152,6 +153,9 @@ CLAIMS = [
 
     ("references/interviewing.md",
      r"(\d+) of the example projects Potato ships use one", "examples_with_phases"),
+    # The other half was unpinned and read 235 while the examples grew to 245.
+    ("references/interviewing.md",
+     r"Potato ships use one, and (\d+) do not", "examples_without_phases"),
 
     # The export-format count went from 29 to 30 unnoticed because nothing
     # pinned it. `getting-the-data-out.md` routes a researcher's request to a

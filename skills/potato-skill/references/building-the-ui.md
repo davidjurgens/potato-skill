@@ -499,66 +499,69 @@ Add shortcuts whenever there are nine or fewer choices. An annotator doing 500
 items notices nothing else as much. `horizontal_key_bindings: true` lays the
 hints out in a row.
 
-### Conflicts are real, and only `preview` reports them
+### Key conflicts
 
-Two schemes both declaring `key_value: '1'`:
+Two schemes both declaring `key_value: '1'`, on Potato 2.14.1:
 
 ```
 $ potato validate config.yaml --strict     -> OK — no issues found.
 $ potato preview config.yaml               -> KEYBINDING CONFLICTS:
                                                 Key '1' used by both 'first:One' and 'second:Alpha'
-$ grep -i conflict server.log              -> nothing
+$ grep 'more than one' server.log          -> Key '1' is bound by more than one schema:
+                                                'first' (label 'One'), 'second' (label 'Alpha'). ...
 ```
 
-On the live page, pressing `1` sets the **first** scheme and leaves the second
-untouched. The second scheme's shortcut is silently dead. Nothing warns at
-startup — a claim to the contrary was in an earlier version of this file and is
-wrong.
+A CI step that runs only `validate` passes this config. The startup warning is
+new in 2.14.1; up to 2.14.0 the log said nothing. On a 2.14.0 page, pressing `1`
+set the **first** scheme and left the second untouched, so the second scheme's
+shortcut was dead. That press has not been repeated on 2.14.1.
 
-Three behaviours to keep apart:
+Two behaviours to keep apart:
 
-- **`sequential_key_binding` schemes are allocated distinct keys,** unless one
-  of the types in the last item is on the page. Three schemes all using
-  it come out as `Q W E R T`, then `A S D F G H J`, then `N Y`. Preview lists
-  these as conflicts on `1`, `2`, `3` because it reports the raw claim rather
-  than the allocation. Those are not real.
+- **`sequential_key_binding` schemes get keys nothing else on the page holds.**
+  Radios of five, seven and two labels come out as `1`–`5`, then
+  `Q W E R T Y U`, then `A S`. Before handing any out, the allocator sets aside
+  every key already taken: explicit `key_value`s, the keys `triage`, `bws` and
+  binary `pairwise` bind, and the page-wide keys of the image, video, audio,
+  spatial, rollout and interval viewers.
+  - Next to `triage`, which binds `1 2 3`, a three-label radio gets `4 5 6`.
+  - Next to a `tuple_size: 4` `bws`, which binds `1`–`4` and `Q W E R`, a
+    seven-label radio gets `A S D F G H J`.
+  - `likert` with `sequential_key_binding` is allocated like any other scheme:
+    listed after a three-label radio, its five points get `Q W E R T`. Without
+    the flag it has no shortcuts.
+  - Next to an image scheme with `bbox`, whose viewer holds `R` and `0` among
+    others, a ten-label radio gets `1`–`9` and its tenth label gets nothing,
+    with a startup warning that "no single pool has enough free keys". A
+    five-label radio after it gets `Q W E T Y`, skipping `R`. The audio and
+    video viewers hold `0` too, so a ten-label radio next to either moves to
+    the letter row.
+
+  Preview still lists sequential schemes as conflicting on `1`, `2`, `3`,
+  because it reports each scheme's raw claim rather than the allocation. Those
+  conflicts are not real.
 - **Explicit `key_value` is honoured as written and never reallocated.** Two
-  schemes claiming the same character collide for real, and the loser is silent.
-  Mixing explicit `key_value` with `sequential_key_binding` elsewhere is the
-  usual way to get one.
-- **Some types use keys the allocator does not account for.**
-  - `triage` uses `1`, `2`, `3` and reserves none of them, so a sequential
-    scheme on the same page is given `1`, `2`, `3` as well.
-  - `likert` ignores its allocation and always numbers its points from `1`. A
-    sequential scheme listed before it gets the same digits. One listed after
-    it is moved to the letter row, starting at `Q`.
-  - `bws` takes `Q W E R` for the worst column, but the allocator reserves
-    `A`–`D` for it. Next to a `tuple_size: 4` bws, a sequential scheme of seven
-    labels runs out of digits and is given `Q W E R T Y U`. With `tuple_size: 5`,
-    worst positions 3 and 5 are both `E`.
-  - `image_annotation` picks its tools by key, and the allocator does not
-    reserve those keys either. The `bbox` tool is `R`, and the image viewer
-    listens for it on the whole page while the image is visible. Next to an
-    image scheme with `bbox`, a radio of ten labels takes the ten digits, and a
-    radio of five listed after it is given `Q W E R T`, so its fourth label
-    shares `R` with the tool. Video, audio and point-cloud annotation bind keys
-    of their own; they were not run against the allocator.
+  schemes claiming the same character collide for real, and the startup log is
+  the only warning a running server gives. A sequential scheme steps around
+  an explicit key: next to a label with `key_value: '2'`, a three-label radio
+  gets `1 3 4`.
 
-  These come from running Potato 2.14.0's allocator and generators. Which
-  scheme answers the key press on a live page has not been checked.
+These come from running Potato 2.14.1's allocator and generators, and its
+startup log for the `key_value` collision. Which scheme answers a key press on
+a live 2.14.1 page has not been checked.
 
-A scheme with its own tool keys — `image_annotation` reserves keys for the bbox
-and polygon tools — can have a label key and a tool key fire together on the same
-press. That generator does warn:
+Inside one `image_annotation` scheme, a label whose `key_value` is one of the
+scheme's own tool keys fires both the label and the tool on one press. That
+generator warns too:
 
 ```
 WARNING image_annotation: Keybinding conflict … key 'r' is bound to bbox tool and
 also to label 'Confusing order'. Both will fire.
 ```
 
-So there are two conflict detectors with different coverage and neither is the
-startup log. **Press the key on a running page.** It is the only check that
-covers both.
+So `preview`, the startup log and the image generator each catch part of this,
+and `validate` catches none of it. **Press the key on a running page.** It is
+the only check that covers all of it.
 
 ### Conditional questions: `display_logic`
 

@@ -2,7 +2,7 @@
 
 # Nested config keys
 
-`config-keys.md` lists the top-level keys and stops there. The 624 keys below are the documented **sub-keys** -- the level where a feature is actually configured.
+`config-keys.md` lists the top-level keys and stops there. The 675 keys below are the documented **sub-keys** -- the level where a feature is actually configured.
 
 `get_key_doc("attention_checks.frequency")` returns any of these individually.
 
@@ -335,6 +335,28 @@ The shared label set a scheme opts into with a scheme-level `codebook: true`, ed
 | `distiller` | object |  | What the distilled, prompt-facing view of the codebook contains: include, include_types, include_doc_sections, scope, procedure, max_chars |
 | `enabled` | boolean |  | Force the codebook on or off. Left unset it turns itself on when a scheme sets `codebook: true`, or under qda_mode/solo_mode |
 | `mode` | string |  | Who may change codes: fixed, extensible (annotators may add) or open (annotators may add and edit) |
+
+## `collab`
+
+Live collaborative sessions at /collab: a team labels the same items together, sharing one answer stored under a team user
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `blind_first` | boolean | `False` | Members answer each item on their own (stored under their own user) before the team's shared answer opens; schemes everyone agreed on start the team answer |
+| `conflict_policy` | string | `lww` | What happens when two members change the same thing: lww keeps the later save and tells the member it replaced; reject keeps the earlier value, saves the rest of the later save, and shows that member the teammate's value |
+| `default_mode` | string | `follow` | follow: members go where the leader goes until they move on their own; free: no leader, everyone moves independently |
+| `enabled` | boolean | `False` | Register the /collab surface and start configured teams |
+| `exclude_members_from_solo` | boolean | `True` | Keep a team's items out of its members' own annotation queues, so one person does not give both a solo and a team answer for an item |
+| `hidden_poll_interval_ms` | integer | `5000` | How often a page in a background tab polls. Clamped to 1000-120000 |
+| `max_items` | integer | `500` | Most items one session may hold. Clamped to 1-100000 |
+| `max_members` | integer | `8` | Members allowed in one lobby session. Clamped to 2-50 |
+| `poll_interval_ms` | integer | `1000` | How often a visible session page polls for events. Clamped to 250-30000 |
+| `require_signoff` | boolean | `False` | An item counts as done only when every active member has marked it ready; any later change to the item clears the marks |
+| `sse` | object |  | Server push limits: max_streams open at once (over it, pages poll) and max_stream_seconds before a stream is closed and reopened |
+| `sync_view` | boolean | `True` | In follow mode, followers on the leader's item also follow the leader's scroll position and audio/video playhead |
+| `teams` | array |  | Teams the study sets up: each has an id, members, an optional leader, items as a list of ids, {count: N} or {group: <batch group>}, and optional blind_first / require_signoff overrides |
+| `transport` | string | `poll` | poll: pages ask for new events on a timer; sse: the server pushes them over a held connection (each holds a server thread) |
+| `who_can_create` | string | `any` | Who may start a session from the lobby: any signed-in user, or admin only |
 
 ## `conditions`
 
@@ -872,6 +894,17 @@ Pocket Mode: the phone-sized annotation surface at /pocket, served as a PWA with
 | `batch_size` | integer | `25` | Items per batch request, which is also the offline queue depth. Clamped to 1-200 |
 | `enabled` | boolean | `False` | Register the /pocket surface |
 
+## `prior_answers`
+
+Show each annotator their own answer to an earlier survey question (for example a prestudy definition) on every annotation page, in a box above the annotation forms. One entry per question
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `collapsed_default` | boolean | `True` | Start the collapsible box closed |
+| `collapsible` | boolean | `True` | Show the answer in a box that the annotator opens with a click. `false` always shows it |
+| `schema` | string |  | Name of a question on a survey page (consent, prestudy, poststudy and similar phases) whose answer is shown |
+| `title` | string |  | Heading of the box. Defaults to the question's description |
+
 ## `psychometrics`
 
 Live IRT. Fits item difficulty and annotator ability as labels arrive, so labels carry error bars and confident items can stop early
@@ -1018,6 +1051,7 @@ Render each item's text to a PNG so annotators cannot copy or paste it
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `enabled` | boolean | `True` | Turn the picture on, when text_as_image is written as a mapping |
+| `font_path` | string |  | A .ttf or .otf font for the picture, relative to task_dir. Without it, Potato tries DejaVu Sans, Arial, then Liberation Sans, then Pillow's ASCII-only default |
 | `font_size` | integer | `18` | Point size of the text in the picture |
 | `max_width` | integer | `900` | Width of the picture in CSS pixels |
 
@@ -1110,13 +1144,33 @@ Interface language code
 
 | Key | Type | Default | Description |
 |---|---|---|---|
+| `all_items_annotated` | string | `All items have been annotated!` | Message when the jump buttons find no item without an answer |
+| `budget_allocated` | string | `{sum} of {total} allocated` | Reason in the required-question error when a budget question does not add up. {sum} is the allocated amount and {total} is the declared total |
 | `catalog_builtin` | string | `built-in` | Marker beside a built-in slice, such as model-found-nothing, on the Catalog page |
 | `catalog_status_pinned_mid` | string |  | Catalog status line after pinning, between the count of new items and the total |
 | `catalog_status_pinned_total` | string | `pinned in all` | Catalog status line after pinning, after the total pinned count |
 | `catalog_status_pinning` | string | `Pinning…` | Catalog status line while a slice is being pinned for training |
 | `catalog_to_training_button` | string | `Train on these` | Label of the Catalog button that pins a slice's items to the train split of later training runs |
 | `catalog_to_training_title` | string |  | Tooltip of the Catalog's Train on these button |
+| `char_count` | string | `{count} characters` | Character counter of a text question without min_chars. {count} is the live count, without spaces at the start and at the end |
+| `char_count_min` | string | `{count}/{n} min characters` | Character counter of a text question with min_chars. {count} is the live count, without spaces at the start and at the end, and {n} is min_chars |
 | `dark_mode` | string | `Dark mode` | Label of the light/dark toggle on annotator pages |
+| `done_click_to_copy` | string | `Click to copy` | Tooltip of the completion code box |
+| `done_copied` | string | `Copied!` | Text in the code box after the participant copies the code |
+| `done_copy_code_hint` | string | `Click to copy your code` | Hint below the code box for a participant who ended early |
+| `done_copy_completion_code_hint` | string | `Click to copy your completion code` | Hint below the completion code box |
+| `done_copy_failed` | string | `Failed to copy. Please select and copy manually.` | Alert when the browser cannot copy the code |
+| `done_heading` | string | `Thank You!` | Heading of the completion page |
+| `done_message` | string | `You have completed the annotation task and your responses are saved.` | Text below the heading of the completion page |
+| `done_not_eligible` | string | `You are not eligible for this study. Thank you for your time.` | Completion page text for a participant that the screener stopped, when the screener gives no message |
+| `done_page_title` | string | `Complete` | Second part of the completion page title, after the task name |
+| `done_paste_code` | string | `Copy the code above and paste it in your crowdsourcing platform to receive credit.` | Instruction to paste the completion code into the platform |
+| `done_paste_code_ended` | string | `Copy the code above and paste it in your crowdsourcing platform.` | Instruction to paste the code into the platform, for a participant who ended early |
+| `done_return_to` | string | `Return to {platform}` | Link back to the crowdsourcing platform. {platform} is the platform name |
+| `done_saved_close` | string | `Your annotations have been saved. You may close this window.` | Completion page text when the study has no completion code |
+| `done_stored_on_server` | string | `Your responses are stored on this study's own server.` | Note at the bottom of the completion page about where the answers are stored |
+| `done_submit_hit` | string | `Submit HIT to {platform}` | Button that sends the HIT to the platform. {platform} is the platform name |
+| `done_training_failed` | string | `You did not pass the qualification questions, so the task did not start. Thank you for your time.` | Completion page text for a participant who failed the training questions |
 | `iaa_drift_approx` | string |  | Marks a codebook revision whose date was inferred rather than recorded |
 | `iaa_drift_baseline` | string |  | Row label for the whole-project agreement figure |
 | `iaa_drift_below_baseline` | string |  | Phrase following the percentage in the re-calibration prompt |
@@ -1128,8 +1182,19 @@ Interface language code
 | `iaa_drift_title` | string |  | Heading of the agreement-over-time section on /admin/iaa |
 | `iaa_drift_untimed` | string |  | Note about items with no timestamp, which cannot be placed on the timeline |
 | `image_to_annotate` | string | `Image to Annotate:` | Heading above an item whose text field embeds an image |
+| `instance_label` | string | `Instance` | Label before the item number in the annotation page header |
 | `jump_unannotated_label` | string | `Unlabeled` | Caption between the header's jump-to-unlabeled buttons (shown at 1200px and wider) |
+| `navigation_failed` | string | `Navigation failed. Please try again.` | Message when navigation to another item fails |
+| `required_not_completed` | string | `Required annotation(s) not completed: {schemas}` | Message when the server refuses navigation for missing required answers. {schemas} is the list of questions |
+| `required_question_many` | string | `Please answer the required questions:` | Start of the error when two or more required questions have no answer |
+| `required_question_one` | string | `Please answer the required question:` | Start of the error when one required question has no answer |
+| `save_failed` | string | `Failed to save annotations. Please try again.` | Message when the page cannot save the annotations before navigation |
+| `save_refused` | string | `The server did not save that change{detail}. Your work is still on screen.` | Message when the server refuses a change. {detail} is empty or the server message in parentheses |
+| `save_retry_later` | string | `Could not save just now — your work is still here and will be sent again.` | Message when a background save fails and the page will send the work again |
+| `select_placeholder` | string | `-- select one --` | Empty first option of a select question |
 | `sign_in_opens_new_tab` | string | `Sign-in opens in a new tab.` | Note under the single sign-on buttons when the login page is shown inside another site's frame, where sign-in opens in a new tab |
+| `signed_out_unsaved` | string | `You are signed out, so nothing on this page is being saved. Sign in again in another tab, then come back and edit anything here to save it — do not reload or navigate away first.` | Message when the session ended and the page cannot save |
+| `text_too_short` | string | `{count} of {min} characters` | Reason in the required-fields error when a text box has fewer characters than min_chars. {count} is the number of characters, without spaces at the start and at the end; {min} is min_chars |
 
 ## `user_config`
 

@@ -1834,7 +1834,7 @@ From `examples/span/span-linking/config.yaml`.
 
 **Required:** `labels`, `tools`
 
-**Optional:** `attributes`, `calibration_field`, `color_mode`, `default_box_height`, `fit_box_height`, `lod`, `max_annotations`, `max_loaded_nodes`, `max_points`, `min_annotations`, `min_screen_size`, `mpr`, `point_budget`, `point_size`, `slab_thickness`, `source_field`
+**Optional:** `attributes`, `brush_size`, `calibration_field`, `color_mode`, `default_box_height`, `fit_box_height`, `lod`, `max_annotations`, `max_loaded_nodes`, `max_points`, `min_annotations`, `min_screen_size`, `mpr`, `point_budget`, `point_size`, `slab_thickness`, `source_field`
 
 ```yaml
 - annotation_type: spatial_annotation

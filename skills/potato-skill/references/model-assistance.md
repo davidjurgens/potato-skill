@@ -519,7 +519,7 @@ drive it instead:
    than money.
 
    **The cap only binds a model Potato has a price for.**
-   Prices come from a table of 59 rows compiled into `potato/ai/cost.py`,
+   Prices come from a table of 62 rows compiled into `potato/ai/cost.py`,
    matched by the longest substring of the model name. That gives five states, and they are not
    equally loud:
 
@@ -667,8 +667,8 @@ reading the response body and the rendered DOM:
 - `icl_labeling` collecting examples once a second annotator agreed — 0 across 0
   on one annotator, 6 across 2 schemas on two
 - `arena` running two models against one prompt and recording a preference
-- the price table against a live catalogue, row by row, on 2026-09-07: 52 of
-  the 59 rows name a model the catalogue still lists, and 51 of those agree
+- the price table against a live catalogue, row by row, on 2026-09-07, when it
+  had 59 rows: 52 of them name a model the catalogue still lists, and 51 of those agree
   with it to the cent. The one that does not is `gpt-5.6-sol`, where the vendor
   and the router publish different rates and the vendor's page backs the table.
   The 7 unresolvable rows are models the router no longer carries
@@ -676,7 +676,9 @@ reading the response body and the rendered DOM:
   never carried (`claude-mythos-5`), or carried only as a preview
   (`gemini-3.1-pro`). The table is accurate where it is confirmable; what it is
   not is complete, and an absent model is the case `ai_budget.prices` exists
-  for
+  for. The three rows 2.14.1 added (`claude-sonnet-5-5`, `claude-haiku-5-5`,
+  `claude-opus-5-5`) came from Anthropic's model table of 2026-11-03 and have
+  not been checked against a catalogue
 - `cost.record_spend` having one caller outside the tests
   (`server_utils/judge_alignment.py`), which passes the projection with
   `estimated=True`. The `estimated` column anticipates measured figures and

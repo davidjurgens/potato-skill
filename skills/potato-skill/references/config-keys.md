@@ -2,7 +2,7 @@
 
 # Config keys
 
-The 180 documented top-level keys. The complete list of recognized keys, including nested ones, is in `docs/configuration/config_reference.md`.
+The 182 documented top-level keys. The complete list of recognized keys, including nested ones, is in `docs/configuration/config_reference.md`.
 
 Unrecognized keys only produce a warning, so a typo silently disables whatever you meant to switch on. Run `potato validate --strict` to make that a failure.
 
@@ -29,6 +29,7 @@ Unrecognized keys only produce a warning, so a typo silently disables whatever y
 | `boundary_probing` | object |  |  | Boundary Lab. After a label is chosen, shows counterfactual edits of the item and asks whether they flip it -- which maps the decision boundary and exports as a contrast set |
 | `bws_config` | object |  |  | Best-worst scaling. Builds the tuples annotators compare and scores the results into a ranking. Its presence is what enables BWS |
 | `category_assignment` | object |  |  | Route items to annotators by the item's category, optionally gated on a qualification the annotator earned in training |
+| `collab` | object |  |  | Live collaborative sessions at /collab: a team labels the same items together, sharing one answer stored under a team user |
 | `corpus_map` | object |  |  | Multi-document corpus map: embed, cluster, project with UMAP and build a KNN graph, then give annotators a 2D navigation surface at /corpus. The heavy compute is lazy and never runs at boot |
 | `diversity_ordering` | object |  |  | Embed and cluster the corpus, then serve items round-robin across clusters so an annotator sees the range of the data early |
 | `embedding_visualization` | object |  |  | 2D embedding scatter of the corpus on the admin dashboard, coloured by label |
@@ -138,6 +139,7 @@ Unrecognized keys only produce a warning, so a typo silently disables whatever y
 | `highlight_linebreaks` | boolean |  |  | Make line breaks visible in item text |
 | `keyword_highlight_settings` | object |  |  | Styling for keyword highlights |
 | `keyword_highlights_file` | string |  |  | File of keywords to highlight in item text. A CSV or TSV with a `keyword` header column (plus optional label, schema, color) is the documented form; one keyword per line, and JSON/JSONL/YAML holding a keyword list, an object list or a {keyword: label} map, are read too. A `*` in a keyword matches any run of word characters. See docs/administration/productivity.md |
+| `prior_answers` | array |  |  | Show each annotator their own answer to an earlier survey question (for example a prestudy definition) on every annotation page, in a box above the annotation forms. One entry per question |
 
 ## Core / Required
 
