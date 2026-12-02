@@ -58,11 +58,8 @@ jobs:
           # [mcp] so the MCP tool list the guards check comes off a real
           # server rather than the fallback. [text-image] because Potato
           # 2.14.1 validates text_as_image with Pillow, and the sample guard
-          # validates a block that uses it. 'mcp<2' because Potato asks for
-          # mcp>=1.2.0, which resolves to 2.x, and its server imports FastMCP,
-          # which 2.x removed. The tool guard then falls back to a partial list
-          # without failing. Drop the pin once Potato caps mcp itself.
-          pip install -e './potato[mcp,text-image]' 'mcp<2'
+          # validates a block that uses it.
+          pip install -e './potato[mcp,text-image]'
           pip install -r requirements-dev.txt
           # The render guard boots a page and reads it. Without a browser it
           # skips, and a guard that always skips is not a guard.
