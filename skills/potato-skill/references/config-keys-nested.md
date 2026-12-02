@@ -2,7 +2,7 @@
 
 # Nested config keys
 
-`config-keys.md` lists the top-level keys and stops there. The 675 keys below are the documented **sub-keys** -- the level where a feature is actually configured.
+`config-keys.md` lists the top-level keys and stops there. The 695 keys below are the documented **sub-keys** -- the level where a feature is actually configured.
 
 `get_key_doc("attention_checks.frequency")` returns any of these individually.
 
@@ -782,6 +782,7 @@ Login mode. type: password, url_direct, or none
 
 | Key | Type | Default | Description |
 |---|---|---|---|
+| `allow_registration` | boolean | `False` | Accept username/password registration on a study that signs workers in from their study link (url_direct login or a crowdsourcing provider). Off by default there, because registering a worker's id first locks that worker out of the study; set it for a simulator or a researcher account |
 | `type` | string |  | How annotators identify themselves |
 | `url_argument` | string |  | Query parameter carrying the user id under url_direct login |
 
@@ -804,8 +805,9 @@ Declare raters that are tools or models rather than people, so agreement, adjudi
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `annotators` | array |  | One entry per machine rater: `id` (the user id it annotates under), `kind` (tool or llm), and optionally `tool`, `model`, `endpoint_type`, `version`, `database_version` and `run_date`. The version fields are what let a later re-run be told apart from a reference database that changed underneath it |
+| `annotators` | array |  | One entry per machine rater: `id` (the user id it annotates under), `kind` (tool or llm), and optionally `tool`, `model`, `endpoint_type`, `version`, `database_version` and `run_date`. The version fields are what let a later re-run be told apart from a reference database that changed underneath it. With mcp.enabled a declared id is reserved: no web sign-in may use it unless the entry sets `web_login: true`, which the simulator's llm and agent strategies need. `web_login: false` reserves it in any study |
 | `enabled` | boolean | `False` | Read the roster and record declared participants as machines |
+| `phases` | object |  | Which phase pages machine annotators go through. By default they see every page a person sees and are graded in training. Set consent, prestudy, instructions, training or poststudy to false to skip that phase for machines; use show_when on participant.kind to add pages only machines (or only people) see |
 | `require_declaration` | boolean | `False` | Refuse annotations from an undeclared machine. Off by default, and turning it on adds a check to the login routes |
 
 ## `math`
@@ -826,12 +828,30 @@ Model Context Protocol control surface, letting an agent query and control this 
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `allow_debug` | boolean | `False` | Permit the MCP surface on a debug server. Off by default: debug opens admin pages without a key to requests from this machine, and a tunnel or proxy on it that adds no forwarding header passes every caller through as local |
+| `app` | object |  | The inline review form that propose_annotation opens in clients that support MCP Apps |
+| `app.enabled` | boolean | `True` | Offer the review form. Off sends a text fallback asking the model to check with the person in chat |
 | `audit_log` | string | `mcp_audit.jsonl` | File recording every MCP call and refusal, one JSON object per line |
 | `auth` | object |  | Where per-agent tokens live. `tokens_file` defaults to mcp_tokens.json under task_dir |
 | `destructive` | array |  | Second, separate opt-in for tools that discard work. A destructive tool must appear here and in mcp.tools, and callers must pass confirm: true |
 | `enabled` | boolean | `False` | Register the /api/mcp/* endpoints. Without this they do not exist |
-| `scope` | object |  | Limits on what agents may touch, e.g. `users` to restrict which annotators they can act on |
-| `tools` | array |  | Allowlist of tool names an agent may call. Empty grants nothing, and an unrecognized name fails at startup rather than warning |
+| `expose_usernames` | boolean | `False` | Show annotators' real usernames to operator tools. Off by default: each person appears as a stable pseudonym such as annotator_3f9a12c4, and tool arguments accept the pseudonym. Machine annotator ids are never hidden |
+| `http` | object |  | The Streamable HTTP endpoint at /mcp inside the study server, for clients that connect by URL |
+| `http.allowed_hosts` | array |  | Extra Host header values /mcp accepts. Setting this or public_url turns on DNS-rebinding protection |
+| `http.allowed_origins` | array |  | Origin header values /mcp accepts from browsers |
+| `http.enabled` | boolean | `True` | Serve /mcp when the MCP surface is on. Set false to keep only the /api/mcp/* JSON routes |
+| `http.public_url` | string |  | The study's external origin, such as https://study.example.org. Used in OAuth metadata and to turn on Host and Origin checks. Without it the request's Host header is used |
+| `oauth` | object |  | Let remote connectors such as Claude.ai sign in with OAuth 2.1. An admin approves each connection on a consent page and picks the machine annotator, role, tools and lifetime |
+| `oauth.access_token_minutes` | number | `60` | Access token lifetime. Connectors refresh it with a rotating refresh token until the grant expires or is revoked |
+| `oauth.allow_dynamic_registration` | boolean | `False` | Accept RFC 7591 dynamic client registration for connectors that do not publish a client ID metadata document. Registration grants nothing by itself; an admin still approves each connection |
+| `oauth.allowed_client_hosts` | array |  | Only accept connectors whose client ID metadata document is served from these hosts |
+| `oauth.enabled` | boolean | `False` | Serve the OAuth metadata, authorize, token and revoke endpoints |
+| `oauth.max_grant_days` | number | `90` | Longest lifetime an admin can give a connection, in days |
+| `oauth.max_role` | string | `annotator` | Highest role the consent page offers: annotator, adjudicator or admin |
+| `rate_limit` | object |  | Per-credential limits on MCP calls; over the limit answers 429 with Retry-After |
+| `rate_limit.calls_per_minute` | number | `600` | All tool calls |
+| `rate_limit.writes_per_minute` | number | `120` | Calls to tools that change the study |
+| `scope` | object |  | Limits on what agents may touch, e.g. `users`, a list of usernames, to restrict which annotators they can act on |
+| `tools` | array |  | Allowlist of tool names an agent may call, as bare method names (`get_next_item`; clients show them as `potato__get_next_item`). Empty grants nothing, and an unrecognized name fails at startup rather than warning. Tools that record annotations need a declared machine annotator. Authoring tools that take no path (`validate_config`, `list_examples`, ...) are served at /mcp only when named here |
 
 ## `model_training`
 

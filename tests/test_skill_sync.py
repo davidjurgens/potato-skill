@@ -117,7 +117,7 @@ PROSE_IDENTIFIERS = {
     # instance_display field keys, validated by validate_instance_display_config
     "span_target", "display_options",
     # phase names
-    "consent", "annotation", "poststudy",
+    "consent", "poststudy",
     # literals and example values
     "y", "n", "not_relevant",
     # what a pairwise scheme stores, alongside "A" and "B". A data value rather
@@ -176,9 +176,6 @@ PROSE_IDENTIFIERS = {
     "training_instances",
     # the other stage-1 command, named beside `preview`
     "validate",
-    # The prefix the `potato mcp connect` bridge puts on every live tool name.
-    # The names themselves come from `live_tools.TOOLS` in the vocabulary.
-    "live_",
     # the file the MCP surface writes its call log to, default of mcp.audit_log
     "mcp_audit.jsonl",
     # the top-level key in user_state.json that spans are stored under, beside
@@ -195,9 +192,18 @@ PROSE_IDENTIFIERS = {
     # the argument names the live MCP tools publish in their own schemas,
     # quoted in SKILL.md so an agent can call them without a round trip
     "username",
-    # the field list_examples returns for each example, named in SKILL.md
-    # because get_example wants that value under a differently-named parameter
-    "dir",
+    # The prefix every MCP tool carries on every transport since 2.15.0. The
+    # names themselves come from the server's tool list and `live_tools.TOOLS`.
+    "potato__",
+    # the parameter the operator tools take for a person (it replaced
+    # `username`), a tool argument rather than a config key
+    "annotator",
+    # the study tool's name before 2.15.0, named so an agent holding an old
+    # config knows `mcp.tools` refuses it and what to write instead
+    "list_items",
+    # the prefix of the pseudonyms operator tools show for people
+    # (mcp_server/pseudonyms.py), followed by eight hex digits
+    "annotator_",
     # the key /api/keyword_highlights returns naming which fields it scanned --
     # a response field, so it is in no config registry
     "fields_scanned",
@@ -300,7 +306,7 @@ def _advertised_mcp_tools() -> set:
     rejects prose that is correct. That is how this first failed in CI, where
     the `mcp` extra is not installed by default.
     """
-    fallback = {"render_task_screenshot"}
+    fallback = {"potato__render_task_screenshot"}
     try:
         from potato.mcp_server.server import build_server, check_sdk_available
         if not check_sdk_available():
@@ -550,16 +556,20 @@ class TestEveryIdentifierInProseIsReal:
         vocab |= set(SUPPORTED_OPERATORS)
         vocab |= {s.lower() for s in _VALID_ASSIGNMENT_STRATEGIES}
         vocab |= set(UNIVERSAL_OPTIONAL_FIELDS) | set(UNIVERSAL_REQUIRED_FIELDS)
-        # MCP tool names. The local ones are functions in `tools_local`;
-        # `render_task_screenshot` is defined on the server itself, so it is
-        # taken from the tool list the server advertises rather than guessed.
-        vocab |= {n for n in dir(tools_local) if not n.startswith("_")}
-        vocab |= _advertised_mcp_tools()
-        # The live tools, as the `potato mcp connect` bridge names them. These
-        # were a hand-kept allowlist of ten, which kept passing while Potato
-        # shipped twelve and the prose named ten.
+        # MCP tool names. Every transport names a tool `potato__<method>`.
+        # The authoring tools are functions in `tools_local` plus
+        # `render_task_screenshot`, which is defined on the server itself, so
+        # they are taken from the tool list the server advertises rather than
+        # guessed. The study tools come from `live_tools.TOOLS`; until 2.15.0
+        # the bridge named them `live_<method>`, and a guard that built that
+        # prefix itself kept passing prose for names Potato no longer served.
+        # The bare method names stay in the vocabulary because `mcp.tools`
+        # and `mcp.destructive` list them without the prefix.
         from potato.mcp_server.live_tools import TOOLS as live_tools
-        vocab |= {f"live_{name}" for name in live_tools}
+        advertised = _advertised_mcp_tools()
+        vocab |= {n for n in dir(tools_local) if not n.startswith("_")}
+        vocab |= advertised | {n.removeprefix("potato__") for n in advertised}
+        vocab |= set(live_tools) | {f"potato__{name}" for name in live_tools}
         vocab |= _generator_read_keys()
         vocab |= _experiment_read_keys()
         # Documented sub-keys of the blocks `experiments.md` and the grid

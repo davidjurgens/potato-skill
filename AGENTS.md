@@ -63,7 +63,7 @@ pages beside it.
 
 ## Start from a working example
 
-There are 263 example projects. Copying one beats assembling a config from field
+There are 269 example projects. Copying one beats assembling a config from field
 lists, and every one of them is checked in CI.
 
 ```bash
@@ -111,7 +111,7 @@ rejected.** This is a security check, not a convenience. If you see
 `ConfigSecurityError: Path ... is outside the project directory`, you are running
 from the wrong directory or pointing outside the project.
 
-**`annotation_type` must come from the registry.** There are 80 of them. Do not
+**`annotation_type` must come from the registry.** There are 85 of them. Do not
 guess a plausible-sounding name. `sentiment` and `classification` are not types.
 
 ```bash
@@ -148,28 +148,34 @@ example_scheme_for("bws")   # a scheme from a config that really runs
 ## MCP
 
 `potato mcp` is two servers, both listed under **other commands** in
-`potato --help`.
+`potato --help`. Every tool, on every transport, is named `potato__<method>`.
 
 `potato mcp serve --root .` answers authoring questions out of the same
-registries as everything above, through tools such as `list_annotation_types`,
-`describe_annotation_type`, `list_examples`, `validate_config`,
-`preview_config` and `render_task_screenshot`. `potato mcp tools` prints all of
-them. Same answers as the shell, and
-`render_task_screenshot` hands you the rendered page as an image.
+registries as everything above, through tools such as
+`potato__list_annotation_types`, `potato__describe_annotation_type`,
+`potato__list_examples`, `potato__validate_config`, `potato__validate_data`,
+`potato__preview_config` and `potato__render_task_screenshot`. `potato mcp tools`
+prints all of them. Same answers as the shell, and
+`potato__render_task_screenshot` hands you the rendered page as an image.
 
-`potato mcp connect --url … --token …` bridges a *running* task, if its config
-carries an `mcp` block listing tools in `mcp.tools` and an agent holds a token
-from `potato mcp issue-token`. The bridge adds 17 live tools named
-`live_get_status`, `live_get_progress`, `live_list_items`, `live_get_item`,
-`live_list_annotators`, `live_get_config`, `live_get_agreement`,
-`live_assign_items`, `live_export_data`, `live_submit_annotation`,
-`live_add_items` and `live_delete_annotations`, plus five that drive the
-labeling engine: `live_engine_status`, `live_engine_requests`,
-`live_engine_run`, `live_engine_certify` and `live_engine_certificate`.
-`live_delete_annotations` destroys an annotator's work on an item, so it also
-has to be listed in `mcp.destructive` and called with `confirm: true`; Potato
-refuses it otherwise. Each
-publishes a real parameter schema, so `tools/list` tells you what to pass.
+A running task serves its own tools at `/mcp` if its config carries an `mcp`
+block listing them in `mcp.tools`, and `potato mcp connect --url … --token …`
+bridges them to a stdio client together with the authoring tools. Potato has
+29 study tools. `mcp.tools` takes the bare method name, `search_items` rather
+than `potato__search_items`; a prefixed, renamed or unknown name stops the boot
+and the error lists the valid ones. `tools/list` shows each credential the
+tools its role and token allow, and each tool publishes a real parameter
+schema.
+
+An agent records annotations only as a declared machine annotator. Declare the
+id under `machine_annotators.annotators` and bind the token to it with
+`potato mcp issue-token --config config.yaml --name labeller --machine-id <id>`.
+`potato__submit_annotation` takes no `username`: the write lands under the
+token's machine id, and a token without one gets a 403. Granting a recording
+tool in `mcp.tools` with no machine annotator declared stops the boot.
+`potato__delete_annotations` destroys an annotator's work on an item, so it
+also has to be listed in `mcp.destructive` and called with `confirm: true`;
+Potato refuses it otherwise.
 
 ```bash
 potato mcp config --root .    # prints a client config block

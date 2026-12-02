@@ -219,6 +219,7 @@ user_config:
 |---|---|
 | `login.type` | `password` (register and sign in), `url_direct` (identity in a query parameter), `none` |
 | `login.url_argument` | The query parameter carrying the user id under `url_direct` |
+| `login.allow_registration` | `true` allows `/register` on a study that signs workers in from their link; off by default there |
 | `user_config.allow_all_users` | Default `true`. Anyone can register |
 | `user_config.users` | Allowlist, used when `allow_all_users: false` |
 | `require_password` / `require_no_password` | Force the choice regardless of `login.type` |
@@ -246,6 +247,15 @@ study's server starts, but new recruitment needs another platform. Set
 `login.url_argument` to whatever the platform appends: Prolific sends
 `PROLIFIC_PID`, so `?PROLIFIC_PID=worker777` seats that worker with no login
 screen and their id in the navbar.
+
+On a study that signs workers in from their link (`url_direct`, or a
+crowdsourcing provider), `/register` is refused unless the config sets
+`login.allow_registration: true` (2.15.0). With `login: {type: url_direct,
+url_argument: PROLIFIC_PID}` and a provider, a `POST /register` answered 403
+(`This study signs you in from your study link. Use the link you were given.`);
+with `allow_registration: true` added to `login` it answered 200. The link login
+(`/?PROLIFIC_PID=worker7`) worked in both. Set the key when a simulator or a
+researcher account has to register on such a study.
 
 Naming a provider changes the completion page, which is the part worth seeing
 before you launch. With the redirect off it reads

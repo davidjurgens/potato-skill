@@ -351,6 +351,61 @@ events, with a start typed into the first and nothing else, saves
 event of two, and the study calls the item done. Check for `end` on every event
 before you trust the IoU column.
 
+Four video additions in 2.15.0, run as configs and saves, not in a browser:
+
+```yaml
+- annotation_type: video_annotation
+  name: scene
+  description: Track each object and relate them
+  mode: tracking
+  source_field: video
+  labels: [grasper, gallbladder]
+  tracking_options:
+    tools: [bbox, point]
+  relations:
+    - name: retracts
+      subject_labels: [grasper]
+      object_labels: [gallbladder]
+- annotation_type: video_annotation
+  name: marks
+  description: Click the instrument tip
+  mode: frame
+  source_field: video
+  labels: [tip]
+  point_marks: true
+```
+
+`point_marks: true` (modes `frame`, `keyframe` and `combined`) places marks by
+clicking the picture, several per frame, stored as fractions of it, and
+`tracking_options.tools: [bbox, point]` adds point tracks. A blob of
+`{"frame_annotations": {"3_a": {"id": "p1", "frame": 3, "x": 0.25, "y": 0.5,
+"label": "tip"}, ...}}` saved to `marks:::_data` exported through `video_points`
+as `video_points.csv` (columns `instance_id,user_id,schema,source,mark_id,frame,
+time,x,y,label,keyframe,media`), one row per mark, with `source` `frame`. I wrote
+that blob by hand; the page was not driven.
+
+`relations` are predicates between two tracks over a frame range, for scene
+graphs. They are stored in the scheme's answer next to `tracks` as
+`{"id": "r1", "subject": "t1", "predicate": "retracts", "object": "t2",
+"start_frame": 10, "end_frame": 12}`, with the track ids in `subject` and
+`object`. A predicate that is not in `relations` was refused with 400 (`relation
+1 ('cuts'): the predicate is not one of the scheme's relations`). The
+`scene_graph` export wrote `scene_graphs.json` and `relations.csv`
+(`instance_id,user_id,schema,relation_id,subject,subject_label,predicate,object,
+object_label,start_frame,end_frame,media`), and with `--option per_frame=true`
+also `scene_graph_frames.jsonl`. The agreement report scores relations as
+`relation_f1`; I did not run that.
+
+For audio description, `speech_activity_key` names an item field holding the
+speech regions, shaded on the timeline, and
+`description_fit` (`scheme`, `words_per_second`, `block_on_overflow`) compares
+each segment's estimated speaking time with its length. Both need mode `segment`
+or `combined`: `mode: frame` stopped `potato validate` with
+`speech_activity_key needs mode segment or combined`, and `description_fit`
+without a `scheme` naming one of the scheme's `segment_schemes` was refused. I
+validated the keys and did not run `potato transcripts vad`, the shading, or
+the blocking of Next.
+
 ## Per-object attributes
 
 `attributes` on an `image_annotation`, `video_annotation` (modes `tracking` and
@@ -375,7 +430,7 @@ once per shape, track or box: occlusion, truncation, parked.
       labels: [vehicle]
 ```
 
-`type` is `select`, `multi`, `text`, `number` or `bool`; `labels` limits an
+`type` is `select`, `multi`, `text`, `number` or `bool` (and `shape` on an image, below); `labels` limits an
 attribute to some of the scheme's labels, and `show_if: {attribute: ..., equals: ...}`
 hides one behind another. On an image the values sit on the shape. A box drawn in
 headless Chromium with `partial` chosen and the bool ticked was stored under
@@ -385,6 +440,36 @@ headless Chromium with `partial` chosen and the bool ticked was stored under
 [{"type": "bbox", "label": "vehicle", "coordinates": {"x": 0.147, "y": 0.138, "width": 0.282, "height": 0.242},
   "source": "human", "attributes": {"occlusion": "partial", "parked": true}}]
 ```
+
+On an `image_annotation` scheme an attribute can instead be a reference to
+another shape on the same image, its parent: wheels that belong to a car.
+
+```yaml
+- annotation_type: image_annotation
+  name: parts
+  description: Draw each car, then its wheels
+  source_field: image
+  tools: [bbox]
+  labels: [car, wheel]
+  attributes:
+    - name: part_of
+      type: shape
+      labels: [wheel]
+      parent_labels: [car]
+      contained: true
+      ordered: true
+```
+
+The value is the parent's shape id. `parent_labels` limits what can be a parent;
+`contained: true` blocks Next while a child lies outside its parent; `ordered:
+true` numbers each parent's children 1, 2, 3 under `part_of_order`. On
+a video scheme `type: shape` stopped `potato validate` (`supported on
+image_annotation schemes only`), and so did a `default` on it (`a shape
+attribute has no default`); `contained: yes` stopped it with `contained must be
+true or false`. The page
+carried `"parent_labels": ["car"], "contained": true, "ordered": true` in the
+attribute definitions. I did not draw shapes, so the blocking and the numbering
+are from the source.
 
 **`per_keyframe: true` is for values that change along a track**, and it is
 refused on an image scheme (the validator says only video tracks and point-cloud
@@ -490,6 +575,140 @@ picture. Three things about it on 2.8.2-11:
   Delete and Escape. Correcting a seeded label means deleting it and drawing it
   again. If the labels matter more than the boundaries, seed nothing and let
   annotators draw.
+
+A tier can hold typed text instead of a label (2.15.0). `value_type: text` adds a
+box for the selected annotation, for a gloss or a HamNoSys string;
+`suggestions` offers values from a lexicon, and with `suggestions_only: true` the
+server refuses a value outside the list. A `symbolic_association` tier takes one
+child per parent, on the parent's own time span.
+
+```yaml
+- annotation_type: tiered_annotation
+  name: signs
+  description: Gloss each sign
+  source_field: audio_url
+  media_type: audio
+  tiers:
+    - name: gloss
+      tier_type: independent
+      value_type: text
+      suggestions: [HOUSE, CAT, GO]
+      suggestions_only: true
+    - name: handshape
+      tier_type: dependent
+      parent_tier: gloss
+      constraint_type: symbolic_association
+      value_type: text
+```
+
+Saved to `/updateinstance` as `signs:::signs` with an `annotations` object, the
+server answered: `HOUSE` on `gloss` 200; `DOG` 400 (`'DOG' is not one of the
+values tier 'gloss' allows`); one `handshape` child with the parent's times 200;
+two children on one parent 400 (`a 'gloss' annotation has two 'handshape'
+annotations; symbolic_association allows one`); a child with times inside the
+parent's span but not equal to it 400 (`an annotation on tier 'handshape' must
+share its parent's time span (symbolic_association)`). A tier with `suggestions`
+and no `value_type: text` stopped `potato validate` (`suggestions need
+value_type: text`). I did not drive the widget.
+
+## Recording and behaviour instruments
+
+Five annotation types, new in 2.15.0, record what the annotator does as well as
+what they pick. Each stores one JSON string under a label of its own and checks
+it on save, except `affect_grid`, which checks nothing on save (below). The
+option lists are in `annotation-types.md`. The keys below are the ones I used.
+
+```yaml
+- annotation_type: affect_grid
+  name: affect
+  description: How does this feel?
+  x_axis: {name: valence, label: Valence, min: -1, max: 1, min_label: Unpleasant, max_label: Pleasant}
+  y_axis: {name: arousal, label: Arousal, min: -1, max: 1, min_label: Calm, max_label: Excited}
+- annotation_type: record_audio
+  name: production
+  description: Say the sentence aloud
+  max_seconds: 15
+- annotation_type: click_reveal
+  name: attention
+  description: Click the places you want to see clearly
+  source_field: image
+  max_clicks: 3
+- annotation_type: tap_along
+  name: beats
+  description: Tap the space bar on each beat and d on each bar
+  source_field: audio
+  tap_types:
+    - {name: beat, key: space}
+    - {name: downbeat, key: d}
+  min_taps: 2
+- annotation_type: cursor_reveal
+  name: reading
+  description: Read the sentence with the mouse
+  finish_button: true
+```
+
+`affect_grid` is one marker on a pad, for valence and arousal or any two
+dimensions. The point is stored under `affect:::affect` as `{"x": 0.5, "y":
+-0.25}`, in each axis's own range. With `continuous: {display_field,
+sample_hz}` it also records a trace while audio or video plays, kept under
+`affect:::_data` as `{"trace": [[t, x, y], ...]}`. The `affect_trace` export
+wrote `affect_points.csv` (`instance_id,user_id,schema,page,x_axis,y_axis,x,y`;
+the row was `r1,p1,affect,,valence,arousal,0.5,-0.25`) and, when a trace was
+stored, `affect_trace.csv` with one `t,x,y` row per sample. **The server does not
+check the point.** `{"x": 3, "y": 0}`, `{"x": "a", "y": 0}` and the string
+`"hello"` were each stored with 200, and `"hello"` made `affect_points.csv`
+empty. A script that writes this scheme has to validate its own values. I did not
+play audio with the continuous mode on, so the sampling is from the source.
+
+`record_audio` records a clip per item in the browser, with listen-back and
+re-record. A take is uploaded to `POST /recordings/api/upload` (multipart
+`instance_id`, `schema`, `duration` and `audio`) and the answer, saved as
+`production:recording`, names the file: `{"duration": 2.5, "file":
+"<annotator>/r1__production__<id>__<time>.webm", "mime": "audio/webm", "takes":
+1, "url": ...}`. The file sits under `<output_annotation_dir>/recordings/`, and
+the file's URL answered 200 to its author, 403 to another signed-in annotator
+and 401 to an anonymous request. I uploaded a WebM header, not a microphone
+take. `potato recordings export CONFIG --to DIR` copies
+the recordings into another task as items for other people to rate: it wrote
+`DIR/recordings.jsonl` and `DIR/media/recordings/rec_<hash>.webm`, with the row
+
+```json
+{"id": "rec_7b6cc189a0ec", "audio": "/media/recordings/rec_7b6cc189a0ec.webm", "source_id": "r1", "schema": "production", "recorded_by": "speaker_1", "duration": 2.5, "prompt": "The old man the boats on the river."}
+```
+
+`recorded_by` is a pseudonym (`speaker_1`, `speaker_2`); `--names` writes the
+username instead. Run it as `potato recordings ...`: `python -m potato.recordings
+export` printed nothing and wrote nothing. The recordings are the annotators'
+voices, so treat `annotation_output/recordings/` as identifiable data.
+
+`click_reveal` blurs the item's image and shows a sharp circle at each click, up
+to `max_clicks`. The answer (`attention:::clicks`) is `{"clicks": [{"x": 0.1,
+"y": 0.2, "t": 100}], "width": 200, "height": 100}`, with `x` and `y` as
+fractions of the picture. An `x` of 1.5 was refused with 400 (`each click needs
+x and y from 0 to 1 and a time t of 0 or more`), and four clicks against
+`max_clicks: 3` with 400 (`a click_reveal answer has 4 clicks; max_clicks is
+3`).
+
+`tap_along` stores a key press, or a tap on a button, with its time in the audio
+for each of the `tap_types`. The answer (`beats:::taps`) is `{"taps": [{"t": 0.5,
+"type": "beat"}, {"t": 1.0, "type": "downbeat"}], "duration": 4, "plays": 1}`.
+One tap against `min_taps: 2` was refused with 400 (`a tap_along answer needs at
+least 2 taps`).
+
+`cursor_reveal` is mouse-tracking reading: the text is blurred except near the
+pointer, and the pointer path is stored. The answer (`reading:::reading`) is
+`{"words": [...], "samples": [[t, x, y, word], ...], "dwell": [...], "finished":
+true}`. **`words` must be the item's own text split on spaces, punctuation
+included** (`river.` is one word): an answer with the first three words only
+was refused with 400 (`the answer's words are not the item's text`). With
+`finish_button` set (`true`, or the button's text), the reading is stored only
+when the reader presses it; an answer without `"finished": true` was refused
+(`the reading is stored when the reader presses the finish button`).
+`hide_after_finish` hides the text afterwards and is on by default. A question
+gated by `display_logic` with `not_empty` on the reading therefore appears only
+after the passage has been read; for a question that is part of the item itself,
+see `instance_display` fields in `building-the-ui.md`. I did not move a pointer,
+so the blur and the sampling are from the source.
 
 ## Listening tests
 

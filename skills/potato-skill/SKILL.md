@@ -173,7 +173,7 @@ expensive to discover after the config is written:
 |---|---|
 | What format is the data in, and where is the media? | Transcripts and conversation corpora have their own converters |
 | Do you already have annotations? | `potato import` reads 48 formats and writes a runnable project |
-| What has to come out at the end? | 72 export formats. Check the target one **before** anyone annotates |
+| What has to come out at the end? | 77 export formats. Check the target one **before** anyone annotates |
 | Who runs it after handover, and for how long? | Decides hosting, logins and the allowlist |
 
 ```bash
@@ -411,7 +411,7 @@ annotation itself and a closing survey — with every side-file format filled in
 It validates under `--strict` and boots clean. Copy it and replace the labels
 and prose.
 
-Potato also ships 263 example projects, all checked in CI:
+Potato also ships 269 example projects, all checked in CI:
 
 ```python
 from potato.server_utils.examples_manifest import search_examples
@@ -425,7 +425,7 @@ are single-purpose demos, so none of them shows a whole workflow.
 
 ## Picking an annotation type
 
-There are 80. `references/annotation-types.md` has all of them with fields and a
+There are 85. `references/annotation-types.md` has all of them with fields and a
 worked example lifted from a config that really runs.
 
 ```python
@@ -438,7 +438,7 @@ Never invent a type name. `sentiment`, `classification` and `qa` are not types.
 ## Config keys
 
 `references/config-keys.md` lists the 182 documented **top-level** keys.
-`references/config-keys-nested.md` lists the 675 documented **sub-keys** — the
+`references/config-keys-nested.md` lists the 695 documented **sub-keys** — the
 level where features are actually configured, and the level the generated pack
 drops. It also lists the 24 blocks whose sub-keys `--strict` does not check at
 all, where a typo is silent.
@@ -650,7 +650,7 @@ anything an annotator will come back to — it matters most on `render` and
 ## Getting the data out
 
 There is one storage format — `annotation_output/<user>/user_state.json` — and
-72 export formats. `output_annotation_format` is deprecated: the loader
+77 export formats. `output_annotation_format` is deprecated: the loader
 reads it as `export_annotation_format` and warns. Write the live key.
 
 ```yaml
@@ -781,10 +781,10 @@ refuses a body still holding a placeholder.
 | `labeling-engine.md` | Models label, people label a blind sample, contracts decide what is accepted (2.11) |
 | `interrogating-potato.md` | Recovering an undocumented block from the validator and the boot log |
 | `data-and-access.md` | Where items come from, output files, login, serving |
-| `getting-the-data-out.md` | The 72 export formats, what the CSV holds, phase data |
+| `getting-the-data-out.md` | The 77 export formats, what the CSV holds, phase data |
 | `after-annotators-start.md` | Monitoring a live study, what is safe to change, fixing things |
 | `config-keys.md` | 182 top-level keys *(generated)* |
-| `config-keys-nested.md` | 675 sub-keys, plus what is undocumented and what is unvalidated |
+| `config-keys-nested.md` | 695 sub-keys, plus what is undocumented and what is unvalidated |
 | `running-a-task.md` | Backgrounding, logs, browser driving, handover |
 | `deploying.md` | Sharing, choosing a host, credentials, backups, the preflight, bundles, deploy buttons, SAML and Hugging Face sign-in, offline hosts, pulling data back |
 | `troubleshooting.md` | Symptom → cause → fix |
@@ -793,51 +793,75 @@ refuses a body still holding a placeholder.
 ## MCP
 
 `potato mcp` is two servers. `potato --help` lists both under **other
-commands**, after the long `start` flag list.
+commands**, after the long `start` flag list. Every tool, on every transport,
+is named `potato__<method>`. Both need the `mcp` extra,
+`pip install 'potato-annotation[mcp]'`, which installs `mcp>=2.3` and only on
+Python 3.10 or later; Potato itself still installs on 3.9.
 
 **Authoring.** `potato mcp serve --root .` speaks MCP over stdio and answers out
-of the same registries this pack is generated from: `list_annotation_types`,
-`describe_annotation_type`, `list_display_types`, `describe_display_type`,
-`list_config_keys`, `describe_config_key`, `get_config_schema`, `list_examples`,
-`get_example`, `list_plugins`, `validate_config`, `preview_config`,
-`render_task_screenshot`. `list_plugins` names the installed plugins; a
-plugin's types load only when the config lists it under `plugins`.
-Prefer them over reading the references when the server is connected —
-`describe_annotation_type` returns the required and optional fields for one type,
-which is the question the references are usually opened to answer.
-`render_task_screenshot` hands back the rendered page as an image with browser
-errors attached; it is still one page, and still the viewport. One join to know:
-`list_examples` returns each example's `dir`, and `get_example` takes that value
-under a parameter called `name` — the basename and the task name are both
-refused.
+of the same registries this pack is generated from:
+`potato__list_annotation_types`, `potato__describe_annotation_type`,
+`potato__list_display_types`, `potato__describe_display_type`,
+`potato__list_config_keys`, `potato__describe_config_key`,
+`potato__get_config_schema`, `potato__list_examples`, `potato__get_example`,
+`potato__list_plugins`, `potato__validate_config`, `potato__validate_data`,
+`potato__preview_config`, `potato__render_task_screenshot`.
+`potato__list_plugins` names the installed plugins; a plugin's types load only
+when the config lists it under `plugins`. Prefer these tools over reading the
+references when the server is connected — `potato__describe_annotation_type`
+returns the required and optional fields for one type, which is the question
+the references are usually opened to answer. `potato__validate_data` checks a
+config's data files against its `item_properties`.
+`potato__render_task_screenshot` hands back the rendered page as an image with
+browser errors attached; it is still one page, and still the viewport, and it
+takes `phase` and `instance_id` to pick which. `potato__get_example` takes
+the `name` that `potato__list_examples` returns,
+`examples/classification/likert`; `classification/likert` and the bare
+`likert` work too while only one example has that directory name.
 
 ```bash
 potato mcp config --root .       # prints the client config block to save
 potato mcp tools                 # the tool list, without starting anything
 ```
 
-**A running task.** `potato mcp connect --url http://host:port --token …` bridges
-a live instance, if that task's config carries an `mcp` block naming the tools in
-`mcp.tools` and an agent holds a token:
+**A running task.** A study whose config carries an `mcp` block serves its
+tools at `/mcp` (Streamable HTTP, POST only), and
+`potato mcp connect --url http://host:port --token …` bridges the same tools to
+a stdio client together with the authoring ones. An agent needs a token:
 
 ```bash
 potato mcp issue-token --config config.yaml --name some-agent --role admin
 ```
 
-The bridge exposes the authoring tools *and* the live ones, the live ones
-prefixed `live_`: `live_get_status`, `live_get_config`, `live_get_progress`,
-`live_list_items`, `live_get_item`, `live_list_annotators`, `live_get_agreement`,
-`live_submit_annotation`, `live_assign_items`, `live_export_data`,
-`live_add_items`, `live_delete_annotations`, and for the labeling engine
-`live_engine_status`, `live_engine_requests`, `live_engine_run`,
-`live_engine_certify`, `live_engine_certificate` — 17 in all. `live_delete_annotations`
-clears one annotator's work on one item, so it also has to be listed in
-`mcp.destructive` and called with `confirm: true`; Potato refuses it otherwise. Each
-publishes a real parameter schema, so `tools/list` is enough to call them —
-`live_get_item` declares `instance_id` required, `live_submit_annotation`
-declares `username`, `instance_id` and `annotations`. `mcp.tools` names them
-without the `live_` prefix, and a name Potato does not know refuses the boot
-with the full list.
+`--tools` narrows a token to some of the config's tools and `--expires` (`30d`)
+gives it an end date. Potato has 29 study tools, among them
+`potato__get_status`, `potato__get_progress`, `potato__search_items`,
+`potato__get_item`, `potato__get_annotations`, `potato__list_annotators`,
+`potato__get_agreement`, `potato__submit_annotation`, `potato__get_next_item`,
+`potato__submit_page`, `potato__assign_items`, `potato__export_data`,
+`potato__delete_annotations` and the `potato__engine_*` tools that drive the
+labeling engine. `list_items` is now `search_items`. `mcp.tools` names them by
+bare method name; a `potato__` name, a renamed one or an unknown one refuses
+the boot, and the error lists the valid names. `tools/list` shows each
+credential the tools its role and token allow, and each tool publishes a real
+parameter schema.
+
+An agent records annotations only as a declared machine annotator. Declare the
+id under `machine_annotators.annotators` and bind a token to it with
+`--machine-id <id>`; an id that is not declared is refused at issue time.
+`potato__submit_annotation` declares `instance_id` and `answers` and has no
+`username`: the write lands in that machine id's `user_state.json`, and a token without
+a machine id gets a 403. A `mcp.tools` list that grants a recording tool, such
+as `submit_annotation`, `get_next_item` or `submit_page`, with no machine
+annotator declared refuses the boot. In a study with MCP on, a
+declared machine id cannot sign in on the web ("That username is reserved on
+this task") unless its entry sets `web_login: true`.
+
+Operator tools take `annotator`, not `username`, and show people as stable
+pseudonyms, `annotator_` and eight hex digits, unless
+`mcp.expose_usernames: true`. `potato__delete_annotations` clears one
+annotator's work on one item, so it also has to be listed in `mcp.destructive`
+and called with `confirm: true`; Potato refuses it otherwise.
 
 Everything an agent calls lands in `mcp_audit.jsonl`, one JSON object per call,
 recording the tool, the agent, the role, the argument *names*, and the outcome —

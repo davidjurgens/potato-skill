@@ -68,7 +68,7 @@ reading the log. Check the name against the list below.
 
 ## Which format
 
-72 formats are registered. `GET /admin/api/export/formats` lists them with
+77 formats are registered. `GET /admin/api/export/formats` lists them with
 descriptions against the running server; `potato preview` does not.
 
 | They want | Format |
@@ -91,6 +91,8 @@ descriptions against the running server; `potato preview` does not.
 | The single resolved label per item, after adjudication | `adjudication` |
 | Conditions, screen-outs and trial timings from an experiment | `csv` or `tsv`, which add `participants.csv` and `trials.csv` when the study uses them; `jspsych` for jsPsych pages (see `experiments.md`) |
 | The labeling engine's labels, certificate and model-call log | `labeling_engine` (see `labeling-engine.md`) |
+| A second study that reviews this one's answers | `pre_annotation` (below) |
+| Valence-arousal points and traces, video points, relations between tracks, neuron skeletons | `affect_trace`, `video_points`, `scene_graph`, `swc` (below) |
 | It published | `huggingface` (see `publish` in `modes-and-subsystems.md`) |
 | Reliability for a methods section | `reliability` (below) |
 | A deposit with metadata for a repository | `data_package`, `psych_ds` (below) |
@@ -243,6 +245,46 @@ the label is `persName`, `placeName`, `orgName`, `geogName`, `name`, `date` or
 `time`. Spans that cross cannot nest, so the later one goes into
 `<standOff>` as `#string-range(r02,5,10)` and the export warns.
 
+### Two-stage studies: `pre_annotation`
+
+`pre_annotation` turns one study's answers into the next study's
+`pre_annotation.predictions_file`, so raters in stage 2 open each item with the
+stage-1 answer filled in and review it.
+
+```bash
+potato export --config stage1/config.yaml --format pre_annotation --output stage2/data/
+```
+
+`python -m potato.export` takes the same flags. The export wrote `predictions.json` and a `README.txt` that holds the block to
+add to stage 2's config:
+
+```yaml
+pre_annotation:
+  enabled: true
+  predictions_file: data/predictions.json
+  allow_modification: true
+```
+
+The file is `{item_id: {scheme: value}}`. With three annotators on a `span`
+scheme, two giving a claim the stance `for` and one `against`, all ticking
+`hedged`, it held
+
+```json
+{"1": {"evidence": [{"attributes": {"hedged": true, "stance": "for"}, "end": 34, "name": "claim", "start": 0}]}}
+```
+
+so span attributes travel when the annotators agree on them. `--option
+source=majority` is the default and the only source I ran. The exporter's
+docstring lists `consensus` (answers that reach `agreement_threshold`) and
+`annotator:<user id>` (one person's answers), `--option ties=first` (take the
+first of tied answers; `skip` leaves them out) and `--option schemas=a,b`. The schemes in stage 2 need
+the same names and labels. A type the format cannot write is left out with a
+warning: `mqm (error_span)` was, and the stage-2 file for an `error_span` review
+is written by hand (`building-the-ui.md`). Stage 2, started with that file as its `predictions_file`, returned the span
+from `/api/spans/1` with `"attributes": {"hedged": true, "stance": "for"}` and
+`"prelabel": true`. The labeling engine's
+`static` source reads the same file (`labeling-engine.md`); I did not run that.
+
 ### Linguistics
 
 `flextext`, `toolbox` and `igt` need an `interlinear_gloss` scheme. They write
@@ -309,6 +351,16 @@ or the export warns that High Freq is empty.
   warning. The 3D fields are in the camera frame, so each item needs its
   calibration, and the 2D box is clipped to the image only when the image size
   is known: pass `--option image_width=1242 --option image_height=375`.
+- `video_points` writes `video_points.json` and `video_points.csv`, one row per
+  mark from `point_marks` and per keyframe of a point track, with `x` and `y` as
+  fractions of the picture. Per its docstring, `--option interpolate=true` adds
+  a row for every frame between a track's keyframes; I ran the plain export. A study with no points fails with `No video
+  points to export` rather than writing empty files.
+- `scene_graph` writes `scene_graphs.json` and `relations.csv` for the relations
+  between `video_annotation` tracks, and `scene_graph_frames.jsonl` with
+  `--option per_frame=true`.
+- `affect_trace` writes `affect_points.csv` and, when a trace was recorded,
+  `affect_trace.csv`; see `modalities.md`.
 - `mot` writes `<item>/gt/gt.txt` and `<item>/seqinfo.ini` for image sequences
   and for `video_annotation` tracks. Two keyframes at frames 0 and 30 gave 31
   rows, interpolated, 1-indexed. Rows need the video's pixel size, and a remote
@@ -334,6 +386,10 @@ lower-cased and trimmed by default, so "Apple", "apple" and "Banana " merge;
 change that. Consensus needs `--option consensus_schemes=<names>`.
 
 ### Volumes
+
+`swc` writes each skeleton traced with the `volume_annotation` `skeleton` tool as
+an SWC file. `--list-formats` describes it that way; I did not trace a skeleton,
+so the file layout and the units are unchecked here.
 
 `volume_nifti` and `dicom_seg` need `pip install "potato-annotation[volumes]"`
 (`dicom_seg` also highdicom). Without it the export fails with `Cannot export:

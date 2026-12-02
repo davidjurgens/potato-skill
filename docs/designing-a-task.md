@@ -100,6 +100,69 @@ then: the selection event the coreference manager waited for was never
 dispatched, and chains never reached the server. On anything earlier, check that
 clicking a span enables *New Chain* before you plan around it.
 
+### Selection caps, partial rankings and per-item options
+
+`multiselect` takes `max_selections: N`. On the page a tick past N is undone with
+a message. Over `/updateinstance`, three labels against `max_selections: 2`
+returned 400 with `Nothing was stored: 'topics' allows at most 2 selections, and
+this save has 3.`, and two returned 200. `hierarchical_multiselect` takes the
+same key and has the same server check from 2.15.0; I did not run that one.
+
+`ranking` takes `top_k: N`, so the annotator orders only their top N and the
+answer names only those N. `allow_ties: true` makes `=` a tie, written into the
+order (`C,A=E`). The server checks every ranking save, with or without `top_k`,
+and answers 400 and stores nothing for an unknown label, a repeated label, an
+empty place, or more than `top_k` items:
+
+| Saved order | Result |
+|---|---|
+| `Z,Y,X` | 400, `'pick' has no option 'Z', 'Y', 'X'` |
+| `A,A` | 400, `the order for 'pick' ranks 'A' more than once` |
+| `C,,A` | 400, `the order for 'pick' has an empty place in it` |
+| `A,B,C,D` with `top_k: 3` | 400, `'pick' ranks your top 3, and this order ranks 4` |
+| `C,A=E` with `top_k: 3` and `allow_ties: true` | 200, stored as `{"rank_order": "C,A=E"}` |
+
+A partial order such as `C` is stored, because the page saves as the annotator
+builds it. A script that posts ranking orders to `/submit_annotation` without a
+label (`{"pick": "C,A,B"}`) now has the value filed under the label the page
+saves a ranking under, and the stored answer read back as `{'pick':
+{'rank_order': 'C,A,B'}}`. The 2.15.0 changelog says it was filed under the
+free-text label before, where the ranking widget and the exporters did not read
+it. The same bare order with an unknown label returned
+400.
+
+`bws` over a different set of options per item skips `bws_config`. Put the
+options on the item and name the field with `options_field`; the item stays on
+the page while the annotator picks the best and worst of its options.
+
+```yaml
+- annotation_type: bws
+  name: quality
+  description: Pick the best and the worst translation
+  options_field: translations
+  tuple_size: 4
+```
+
+Each row carries `"translations": [{"id": "sysA", "text": "..."}, ...]`, from 2
+to `tuple_size` options. The page's options come back with those ids. With two
+annotators and two paragraphs, options sharing an `id` were scored as one across
+items: `POST /admin/api/bws_scoring/generate` returned `sysA` 1.0, `sysB` 0.0 and
+`sysC` -1.0, one row per system. Saving the same option as best and worst
+returned 400 (`the best and the worst option cannot be the same`), and so did a
+best that is not one of the item's options (`best must be one of the item's
+options (A, B, C), not 'D'`). `option_type: image` validates for image options;
+I did not render it. `triad_test` items can likewise carry an image: a domain
+item written `{name: dog, image: pic.png}` came back from `/api/instance_data`
+with `image` as `/media/pic.png`, resolved through `media_directory`, and
+`show_names: false` on the scheme hides the caption under each picture. The name
+stays the identity the answer stores.
+
+`slider`, `vas`, `confidence` and `soft_label` used to store nothing until the
+handle was dragged, so an annotator who agreed with the starting value had to
+drag away and back. From 2.15.0 clicking the handle in place, or pressing Enter
+or Space on it, answers with the starting value. This is browser behaviour and I
+did not run it.
+
 ### If it has to work on a phone
 
 `pocket` puts a touch surface at `/pocket`, and with `pocket.auto_redirect` left
@@ -150,7 +213,7 @@ These are the eleven types a config reference lists and nothing routes you to.
 All eleven have a working example under `examples/`, all render cleanly, and
 `search_examples(annotation_type=...)` finds each one.
 
-There are 80 types. `references/annotation-types.md` lists all of them with a
+There are 85 types. `references/annotation-types.md` lists all of them with a
 worked example lifted from a config that really runs. Never invent a type name:
 `sentiment`, `classification` and `qa` are not types.
 

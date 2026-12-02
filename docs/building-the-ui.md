@@ -336,6 +336,78 @@ Spans do not live with the labels on disk. They are their own top-level key in
 in `instance_id_to_label_to_value` may be fully annotated — see
 `getting-the-data-out.md` for the exported shape.
 
+### Span attributes, unit snapping and prior errors
+
+A `span` scheme takes the `attributes:` block that image and video objects use
+(see `modalities.md`, "Per-object attributes"), for a value that belongs to the
+span, such as a claim's stance. It also takes `span_units`, which snaps each
+selection to whole units.
+
+```yaml
+- annotation_type: span
+  name: evidence
+  description: Mark each claim and its stance
+  labels: [claim, evidence]
+  span_units:
+    field: clauses
+  attributes:
+    - name: stance
+      type: select
+      options: [for, against, neutral]
+      labels: [claim]
+      required: true
+    - name: hedged
+      type: bool
+```
+
+`span_units` is `words`, or `{field: <item field>}` naming a list of clauses or
+tokens on the item, as strings or as `[start, end]` offsets. Anything else is
+refused: `span_units: chars` stopped `potato validate` with `must be one of
+words or {field: <item field>}`. The server put the item's units on the form as
+`data-span-units`, and `data-span-attributes` held the attribute definitions. I
+did not drag a selection, so the snapping itself is from the source.
+
+A save that carries `attributes` stores them on the span. With
+`{"type": "span", "schema": "evidence", "state": [{"name": "claim", "start": 0,
+"end": 34, "title": "claim", "value": 1, "target_field": "", "span_id":
+"evidence_claim_0_34", "attributes": {"stance": "for", "hedged": true}}]}` posted
+to `/updateinstance`, `/api/spans/<instance_id>` returned the span with
+`"attributes": {"hedged": true, "stance": "for"}`.
+
+**`error_span` no longer needs `error_types`** (2.15.0). A scheme without them
+asks for a severity only, which is the Contrastive ESA setup:
+
+```yaml
+- annotation_type: error_span
+  name: mqm
+  description: Mark each error in the translation and choose its severity
+  source_field: text
+```
+
+Saving a highlight without a severity shows "Choose a severity." in the popup.
+The page source carried that string and no `alert(`.
+
+**To have raters correct an earlier MQM annotation, put the earlier errors in
+`pre_annotation`.** The predictions file is `{item_id: {scheme: [errors]}}`, and
+an error is a severity (one of the scheme's severities) plus either `start` and `end` or the
+`text` to find at its first occurrence, plus `type` when the scheme has
+`error_types`:
+
+```json
+{"1": {"mqm": [{"start": 4, "end": 13, "severity": "Major"},
+               {"text": "housing", "severity": "Minor"}]}}
+```
+
+With `pre_annotation: {enabled: true, predictions_file: pre2.json,
+allow_modification: true}` the page's hidden input held both errors, each with
+`"prior": true`, and a score of 94 (the default 100 less the Major's 5 and the
+Minor's 1). Per the source, an error that overlaps a more severe one or does
+not fit the text is left out and logged, and one the rater changes also gets
+`revised: true`. I did not click a highlight to reopen it. The
+`pre_annotation` export (`getting-the-data-out.md`) does not write `error_span`
+answers: on a study with one, it listed `mqm (error_span)` under "Scheme(s) left
+out", so the file for this case is written by hand.
+
 ## The form: `annotation_schemes`
 
 Three keys are required on every scheme regardless of type: `annotation_type`,
@@ -368,6 +440,71 @@ lists as optional for that type — can be written flat on the field or nested
 under `display_options`, and the nested form wins when both are given. Only keys
 the type actually declares are picked up flat, so a misspelling is still
 silently ignored: check the rendered page, not the config.
+
+### A long list in a grid: `num_columns`
+
+`multiselect` and `radio` take a `display_config` mapping with `num_columns: N`,
+which lays the options out in N columns, filled row by row. `radio` gained the key in 2.15.0.
+
+```yaml
+- annotation_type: multiselect
+  name: topics
+  description: Which topics does the text touch?
+  labels: [economy, housing, health, schools, transport, energy]
+  display_config: {num_columns: 3}
+- annotation_type: radio
+  name: register
+  description: Which register is it?
+  labels: [formal, informal, technical, legal, poetic, spoken]
+  display_config: {num_columns: 2}
+```
+
+On a booted server the multiselect page carried `grid-template-columns:
+repeat(3, 1fr)` and the radio `--radio-columns: 2`. From 2.15.0 `multiselect`
+checks the block at startup: `display_config` must be a mapping and
+`num_columns` a whole number from 1 to 12. `"3"` and `0` on a multiselect, and
+`13` on a radio, each stopped `potato validate` with
+`num_columns must be a whole number from 1 to 12`. Before 2.15.0 a
+multiselect with `"3"` or `0` booted and drew a broken grid, so a config that
+has run before can now be refused. Take the quotes off the number.
+
+### `lock_after_answer`: an answer that cannot be revised
+
+`lock_after_answer: true` on a scheme adds a "Lock in answer" button under it.
+The button posts `{"instance_id": ..., "schema": ...}` to `/api/answer_locks`,
+and from then on the server refuses any save that would change or clear that
+scheme's answer on that item. I ran it on a `radio` named mood, with a `multiselect` named topics beside it:
+
+| Step | Result |
+|---|---|
+| Save the first option | 200 |
+| `POST /api/answer_locks` for the radio | 200, `{"locked": ["mood"]}` |
+| Save the second option | 409, `The answer to 'mood' is locked on this item and cannot be changed.` |
+| Save an empty answer | 409, same message; the stored answer was still the first option |
+| Lock the radio on an item with no saved answer | 409, `'mood' has no saved answer on this item to lock` |
+| Lock a scheme without `lock_after_answer` | 400, `'topics' is not a scheme with lock_after_answer` |
+
+A save before the lock is an ordinary save, so the key does nothing until the
+annotator presses the button. `span`, `span_link`, `coreference`,
+`event_annotation` and `multi_document_event` refuse the key at validation,
+because their answers are written by routes the lock does not cover. A question
+whose `display_logic` reads the locking scheme is meant to stay hidden until the
+lock; the server checks run above, and I did not drive the page to see the
+hiding.
+
+```yaml
+- annotation_type: radio
+  name: first_call
+  description: Is the claim supported?
+  labels: [supported, refuted]
+  lock_after_answer: true
+- annotation_type: text
+  name: why
+  description: Why?
+  display_logic:
+    show_when:
+      - {schema: first_call, operator: not_empty}
+```
 
 ### Quote `Yes` and `No` in a label list
 
@@ -666,6 +803,34 @@ its absence is not evidence of anything. Verify it another way: comment out the
 most important widget in the task unseen. This is a real failure mode: a task
 whose whole point is highlighting a span, verified with a screenshot in which
 the span widget does not appear.
+
+**A field of `instance_display` takes `display_logic` too** (2.15.0), which keeps
+part of the item off the screen until an answer exists. The field is hidden in
+the page as sent, so it is never visible before the rule is checked. A
+comprehension question that should appear only after a `cursor_reveal` reading
+(`modalities.md`):
+
+```yaml
+instance_display:
+  fields:
+    - key: question
+      type: text
+      label: Question
+      display_logic:
+        show_when:
+          - {schema: reading, operator: not_empty}
+annotation_schemes:
+  - annotation_type: cursor_reveal
+    name: reading
+    description: Read the sentence with the mouse
+    finish_button: true
+```
+
+The served page had the field in a container with `display-logic-hidden` and
+`data-schema-name="display_field:question"`. The text is still in the page
+source, so this hides it from the reader and not from someone reading the HTML.
+A `schema` that names no annotation scheme stops `potato validate` with `names
+schema 'nosuch', which is not an annotation scheme`.
 
 ## Arranging the questions: `layout`
 

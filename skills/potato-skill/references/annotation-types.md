@@ -2,17 +2,18 @@
 
 # Annotation types
 
-Potato has 80 annotation types. Set one as `annotation_type` on each entry in `annotation_schemes`.
+Potato has 85 annotation types. Set one as `annotation_type` on each entry in `annotation_schemes`.
 
 Every type also accepts these, regardless of which one you pick:
 
 - Required: `annotation_type`, `description`, `name`
-- Optional: `ai_support`, `display_logic`, `humanize_labels`, `keybinding_strategy`, `label_requirement`, `layout`, `required`, `session_level`, `turn_binding`, `turn_label`, `turn_level`
+- Optional: `ai_support`, `display_logic`, `humanize_labels`, `keybinding_strategy`, `label_requirement`, `layout`, `lock_after_answer`, `required`, `session_level`, `turn_binding`, `turn_label`, `turn_level`
 
 The examples below are lifted from configs in `examples/` that use each type, so they are known to run.
 
 ## Index
 
+- [`affect_grid`](#affect-grid) — Two-dimensional pad (e.g. valence by arousal) rated with one marker, optionally traced continuously while audio or video plays
 - [`agent_interaction_graph`](#agent-interaction-graph) — Clickable agent-interaction graph: mark critical-path nodes + flag problematic edges
 - [`agent_scorecard`](#agent-scorecard) — Per-agent + per-team scorecard with optional milestones (MultiAgentBench-style)
 - [`audio_annotation`](#audio-annotation) — Audio segmentation and annotation with waveform visualization
@@ -21,6 +22,7 @@ The examples below are lifted from configs in `examples/` that use each type, so
 - [`bws`](#bws) — Best-Worst Scaling: select the best and worst item from a set
 - [`card_sort`](#card-sort) — Drag-and-drop card sorting into predefined or user-created groups
 - [`chemical_structure`](#chemical-structure) — Draw or correct a chemical structure (OpenChemLib editor); stores molfile V3000, canonical SMILES and, with RDKit.js, the InChIKey
+- [`click_reveal`](#click-reveal) — Click-to-reveal attention: a blurred image where each click shows a sharp circle, recorded with its time
 - [`cloze`](#cloze) — Fill-in-the-blank passage, scored against an answer key kept on the server
 - [`code_review`](#code-review) — GitHub PR-style code review with inline comments and file ratings
 - [`confidence`](#confidence) — Confidence rating meta-annotation for any primary annotation
@@ -29,6 +31,7 @@ The examples below are lifted from configs in `examples/` that use each type, so
 - [`constant_sum`](#constant-sum) — Allocate a fixed budget of points across categories
 - [`context_attribution`](#context-attribution) — Tag how each turn uses earlier context (used correctly / hallucinated / ignored) with links to the source turn
 - [`coreference`](#coreference) — Coreference chain annotation for grouping mentions of the same entity
+- [`cursor_reveal`](#cursor-reveal) — Cursor-contingent reading: text blurred except near the mouse, with the pointer path recorded (MoTR)
 - [`ego_network`](#ego-network) — Personal (ego) network: name generators, per-person questions, dyad census and a sociogram
 - [`emergent_behavior`](#emergent-behavior) — Cross-lane emergent-behavior tagging: mark turn-sets for collusion/groupthink/cascade/role-drift
 - [`episode_annotation`](#episode-annotation) — Embodied robot episode: synchronized video streams and time-series lanes with phase, outcome and dense-reward annotation
@@ -63,6 +66,7 @@ The examples below are lifted from configs in `examples/` that use each type, so
 - [`randomized_response`](#randomized-response) — Randomized response (forced response, crosswise) for a sensitive question
 - [`range_slider`](#range-slider) — Dual-thumb slider for selecting an acceptable range
 - [`ranking`](#ranking) — Drag-and-drop ranking of items by preference or relevance
+- [`record_audio`](#record-audio) — Record a spoken clip per item, listen back and record again
 - [`region_caption`](#region-caption) — Region captioning: a free-text description per region drawn on the image, with caption agreement over matched regions
 - [`rollout_evaluation`](#rollout-evaluation) — World-model rollout evaluation: frame-locked video panels with temporal violation localization, preference and counterfactual plausibility
 - [`rubric_eval`](#rubric-eval) — Multi-criteria rubric evaluation grid for LLM and text quality assessment
@@ -76,6 +80,7 @@ The examples below are lifted from configs in `examples/` that use each type, so
 - [`spectrogram_annotation`](#spectrogram-annotation) — Time-frequency boxes drawn on a spectrogram of the item's audio (bioacoustics)
 - [`speech_transcript`](#speech-transcript) — Aligned-transcript speech-error annotation: per-segment ASR/TTS error tags + correction
 - [`table_grid`](#table-grid) — Table-cell structure annotation: rows x cols grid + per-cell role (header/data/empty)
+- [`tap_along`](#tap-along) — Tap-along: taps recorded with their audio time while a clip plays (beat and downbeat tapping)
 - [`temporal_grounding`](#temporal-grounding) — Video temporal grounding: mark gold event intervals with live IoU vs predicted
 - [`text`](#text) — Free-form text input
 - [`text_edit`](#text-edit) — Inline text editing with diff tracking for post-editing and correction tasks
@@ -93,6 +98,46 @@ The examples below are lifted from configs in `examples/` that use each type, so
 - [`viewer_selection`](#viewer-selection) — Selection made in a viewer display (residues in a protein_structure, features and locus in a genome_locus), with optional labels
 - [`voice_interaction`](#voice-interaction) — Voice/full-duplex turn-taking: dual-track timeline + barge-in/overlap classification
 - [`volume_annotation`](#volume-annotation) — 3D medical volumes (DICOM series, NIfTI): three linked slice views, window/level, brush masks with interpolation, boxes and polygons; NIfTI and DICOM SEG export
+
+## affect_grid
+
+Two-dimensional pad (e.g. valence by arousal) rated with one marker, optionally traced continuously while audio or video plays
+
+**Required:** nothing beyond `name` and `description`
+
+**Optional:** `center_marker`, `continuous`, `grid_lines`, `instructions`, `precision`, `quadrant_labels`, `shape`, `show_value`, `size`, `x_axis`, `y_axis`
+
+```yaml
+- annotation_type: affect_grid
+  name: affect
+  description: How does this sentence feel?
+  x_axis:
+    name: valence
+    label: Valence
+    min: -1
+    max: 1
+    min_label: Unpleasant
+    max_label: Pleasant
+  y_axis:
+    name: arousal
+    label: Arousal
+    min: -1
+    max: 1
+    min_label: Calm
+    max_label: Excited
+  shape: circle
+  grid_lines: 4
+  center_marker: Neutral
+  quadrant_labels:
+    top_left: Tense
+    top_right: Elated
+    bottom_left: Sad
+    bottom_right: Relaxed
+  label_requirement:
+    required: true
+```
+
+From `examples/classification/affect-grid/config.yaml`.
 
 ## agent_interaction_graph
 
@@ -232,7 +277,7 @@ Best-Worst Scaling: select the best and worst item from a set
 
 **Required:** nothing beyond `name` and `description`
 
-**Optional:** `best_description`, `label_requirement`, `sequential_key_binding`, `tuple_size`, `worst_description`
+**Optional:** `best_description`, `label_requirement`, `option_type`, `options_field`, `sequential_key_binding`, `tuple_size`, `worst_description`
 
 ```yaml
 - annotation_type: bws
@@ -296,6 +341,29 @@ Draw or correct a chemical structure (OpenChemLib editor); stores molfile V3000,
 ```
 
 From `examples/advanced/chemical-structure-correction/config.yaml`.
+
+## click_reveal
+
+Click-to-reveal attention: a blurred image where each click shows a sharp circle, recorded with its time
+
+**Required:** nothing beyond `name` and `description`
+
+**Optional:** `blur`, `max_clicks`, `min_clicks`, `radius`, `source_field`
+
+```yaml
+- annotation_type: click_reveal
+  name: attention
+  description: Click the places you want to see clearly (up to 10)
+  source_field: image_url
+  blur: 24
+  radius: 0.05
+  max_clicks: 10
+  min_clicks: 1
+  label_requirement:
+    required: true
+```
+
+From `examples/image/click-reveal/config.yaml`.
 
 ## cloze
 
@@ -505,6 +573,26 @@ Coreference chain annotation for grouping mentions of the same entity
 
 From `examples/span/coreference/config.yaml`.
 
+## cursor_reveal
+
+Cursor-contingent reading: text blurred except near the mouse, with the pointer path recorded (MoTR)
+
+**Required:** nothing beyond `name` and `description`
+
+**Optional:** `blur`, `finish_button`, `hide_after_finish`, `radius`, `sample_ms`, `source_field`
+
+```yaml
+- annotation_type: cursor_reveal
+  name: reading
+  description: Move the mouse pointer along the sentence to read it
+  radius: 40
+  blur: 4
+  label_requirement:
+    required: true
+```
+
+From `examples/advanced/mouse-tracking-reading/config.yaml`.
+
 ## ego_network
 
 Personal (ego) network: name generators, per-person questions, dyad census and a sociogram
@@ -639,9 +727,9 @@ From `examples/embodied/lerobot-episode/config.yaml`.
 
 MQM-style error span annotation with typed severity for quality evaluation
 
-**Required:** `error_types`
+**Required:** nothing beyond `name` and `description`
 
-**Optional:** `max_score`, `severities`, `show_score`, `source_field`
+**Optional:** `error_types`, `max_score`, `severities`, `show_score`, `source_field`
 
 ```yaml
 - annotation_type: error_span
@@ -1273,7 +1361,7 @@ Multiple-choice checkbox selection
 
 **Required:** `labels`
 
-**Optional:** `codebook`, `display_config`, `dynamic_options`, `dynamic_options_field`, `has_free_response`, `label_requirement`, `label_source`, `option_randomization`, `randomize_order`, `sequential_key_binding`, `video_as_label`
+**Optional:** `codebook`, `display_config`, `dynamic_options`, `dynamic_options_field`, `has_free_response`, `label_requirement`, `label_source`, `max_selections`, `option_randomization`, `randomize_order`, `sequential_key_binding`, `video_as_label`
 
 ```yaml
 - annotation_type: multiselect
@@ -1448,7 +1536,7 @@ Single-choice radio button selection
 
 **Required:** `labels`
 
-**Optional:** `codebook`, `dynamic_options`, `dynamic_options_field`, `has_free_response`, `horizontal`, `label_requirement`, `label_source`, `lextale`, `option_randomization`, `randomize_order`, `sequential_key_binding`
+**Optional:** `codebook`, `display_config`, `dynamic_options`, `dynamic_options_field`, `has_free_response`, `horizontal`, `label_requirement`, `label_source`, `lextale`, `option_randomization`, `randomize_order`, `sequential_key_binding`
 
 ```yaml
 - annotation_type: radio
@@ -1516,7 +1604,7 @@ Drag-and-drop ranking of items by preference or relevance
 
 **Required:** `labels`
 
-**Optional:** `allow_ties`
+**Optional:** `allow_ties`, `top_k`
 
 ```yaml
 - annotation_type: ranking
@@ -1532,6 +1620,26 @@ Drag-and-drop ranking of items by preference or relevance
 ```
 
 From `examples/classification/ranking/config.yaml`.
+
+## record_audio
+
+Record a spoken clip per item, listen back and record again
+
+**Required:** nothing beyond `name` and `description`
+
+**Optional:** `allow_rerecord`, `max_seconds`, `min_seconds`
+
+```yaml
+- annotation_type: record_audio
+  name: production
+  description: Record the phrase above as you would say it in this situation
+  max_seconds: 15
+  min_seconds: 0.5
+  label_requirement:
+    required: true
+```
+
+From `examples/audio/record-audio/config.yaml`.
 
 ## region_caption
 
@@ -1749,7 +1857,7 @@ Text span annotation/highlighting with optional entity linking to knowledge base
 
 **Required:** `labels`
 
-**Optional:** `allow_discontinuous`, `bad_text_label`, `codebook`, `columns`, `displaying_score`, `entity_linking`, `label_source`, `sequential_key_binding`, `show_span_labels`, `target_field`, `title`
+**Optional:** `allow_discontinuous`, `attributes`, `bad_text_label`, `codebook`, `columns`, `displaying_score`, `entity_linking`, `label_source`, `sequential_key_binding`, `show_span_labels`, `span_units`, `target_field`, `title`
 
 ```yaml
 - annotation_type: span
@@ -1956,6 +2064,31 @@ Table-cell structure annotation: rows x cols grid + per-cell role (header/data/e
 
 From `examples/agent-traces/table-grid/config.yaml`.
 
+## tap_along
+
+Tap-along: taps recorded with their audio time while a clip plays (beat and downbeat tapping)
+
+**Required:** nothing beyond `name` and `description`
+
+**Optional:** `allow_restart`, `min_taps`, `source_field`, `tap_types`
+
+```yaml
+- annotation_type: tap_along
+  name: beats
+  description: Tap the space bar on every beat, and d on the first beat of each bar
+  source_field: audio
+  tap_types:
+  - name: beat
+    key: space
+  - name: downbeat
+    key: d
+  min_taps: 4
+  label_requirement:
+    required: true
+```
+
+From `examples/audio/tap-along/config.yaml`.
+
 ## temporal_grounding
 
 Video temporal grounding: mark gold event intervals with live IoU vs predicted
@@ -2160,7 +2293,7 @@ Per-step trajectory evaluation with error taxonomy and severity scoring
 
 **Required:** nothing beyond `name` and `description`
 
-**Optional:** `correctness_options`, `error_types`, `max_score`, `severities`, `show_score`, `step_text_key`, `steps_key`
+**Optional:** `correctness_options`, `error_types`, `max_score`, `severities`, `show_score`, `step_notes`, `step_text_key`, `steps_key`
 
 ```yaml
 - annotation_type: trajectory_eval
@@ -2231,7 +2364,7 @@ Triad test: which of three items is most different, over a balanced set of triad
 
 **Required:** nothing beyond `name` and `description`
 
-**Optional:** `design`, `instructions`, `items_field`, `label_requirement`, `labels`, `max_triads`, `question`
+**Optional:** `design`, `instructions`, `items_field`, `label_requirement`, `labels`, `max_triads`, `question`, `show_names`
 
 ```yaml
 - annotation_type: triad_test
@@ -2311,7 +2444,7 @@ Video annotation with temporal segments, frame classification, keyframes, and ob
 
 **Required:** `labels`
 
-**Optional:** `ai_support`, `attributes`, `frame_stepping`, `max_segments`, `min_segments`, `mode`, `overview_height`, `playback_rate_control`, `propagation`, `segment_schemes`, `show_timecode`, `source_field`, `timeline_height`, `tracking_options`, `video_fps`, `zoom_enabled`
+**Optional:** `ai_support`, `attributes`, `description_fit`, `frame_stepping`, `max_segments`, `min_segments`, `mode`, `overview_height`, `playback_rate_control`, `point_fade_frames`, `point_marks`, `propagation`, `relations`, `segment_schemes`, `show_timecode`, `source_field`, `speech_activity_key`, `timeline_height`, `tracking_options`, `video_fps`, `zoom_enabled`
 
 ```yaml
 - annotation_type: video_annotation

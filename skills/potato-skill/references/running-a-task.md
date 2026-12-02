@@ -132,12 +132,18 @@ Real errors worth reacting to, seen from the client:
 
 ### Widgets that open a native dialog
 
-Eight files in Potato call `alert()`, and `error_span` is the one you will meet
-first: saving an error span without a severity pops "Please select a severity
-level." Playwright dismisses dialogs automatically, so under automation this
-reads as a button that did nothing — no error, no console line, no change on the
-page. If a widget silently refuses to accept input, check for an `alert()` in
-its schema module before assuming the widget is broken.
+Some widgets still call `alert()`: `tiered_annotation` (`tiered-annotation.js`,
+on a save error), `entity_linking` (`entity-linking.js`, when no span is selected), the multi-document event
+editor (on a save conflict) and the `textbox` paste block
+(`allow_paste: false`). I counted the call sites in `potato/static` and
+`potato/templates` and the total depends on what you count (the admin and solo
+dashboards, the adjudication pages, the live agent viewer, the base templates), so
+there is no number here. `error_span` used to be on this list and is not: a
+save without a severity shows "Choose a severity." inside the popup. Playwright
+dismisses dialogs automatically, so under automation an `alert()` reads as a
+button that did nothing: no error, no console line, no change on the page. If a
+widget silently refuses to accept input, grep its schema module and its static
+JS for `alert(` before assuming the widget is broken.
 
 Register a handler if you want to see them:
 
