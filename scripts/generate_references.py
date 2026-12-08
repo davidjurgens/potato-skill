@@ -384,6 +384,10 @@ MIRRORED_REFERENCES = {
         "Evaluating and Iterating on the Interface",
         "How to judge a rendered annotation page and what to change.",
     ),
+    "visual-design.md": (
+        "Designing a Custom Interface",
+        "Restyling the page, replacing the form markup, and keeping it fast, accessible and saving.",
+    ),
     "modalities.md": (
         "Images, Video, Audio and 3D",
         "Routing a medium to its display type, its scheme, and its quirks.",

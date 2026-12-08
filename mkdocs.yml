@@ -21,6 +21,7 @@ nav:
   - Building:
       - Building the Annotation Interface: building-the-ui.md
       - Evaluating and Iterating on the Interface: evaluating-the-ui.md
+      - Designing a Custom Interface: visual-design.md
       - Images, Video, Audio and 3D: modalities.md
       - Agent Traces and Agent Evaluation: agent-traces.md
       - Phases and Pages: phases-and-pages.md

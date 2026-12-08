@@ -57,6 +57,8 @@ Two that are easy to get wrong and expensive to discover late:
 
 The potato-skill skill has the full versions in its `references/` directory:
 `designing-a-task.md`, `asking-the-experimenter.md` and `building-the-ui.md`.
+A page restyled with `base_css` or rebuilt with `task_layout` also needs
+`visual-design.md`.
 Without the skill, read them at
 <https://davidjurgens.github.io/potato-skill/designing-a-task.md> and the
 pages beside it.

@@ -977,8 +977,8 @@ load per item costs more than the judgment.
 | `header_file` | **Inert.** The header template path is no longer configurable and nothing reads the key; `validate` reports it |
 | `custom_footer_html` | HTML on every page |
 | `header_logo` | Logo in the navbar |
-| `base_css` | An extra stylesheet |
-| `task_layout` | Custom HTML for the form area; the escape hatch |
+| `base_css` | An extra stylesheet; see `visual-design.md` |
+| `task_layout` | Custom HTML for the form area; the escape hatch. `visual-design.md` covers wiring it so answers save |
 | `layout` | The form grid and groups — see *Arranging the questions* above |
 | `hide_navbar` | Hide the top bar |
 | `jumping_to_id_disabled` | Remove the jump-to-item control |
@@ -1038,6 +1038,11 @@ of auto, light, dark`. Under `auto` some annotators see each theme, so a
 Reach for `task_layout` last. Hand-written layout HTML stops tracking changes
 to the schema generators, and most of what people want it for is
 `instance_display.layout` plus scheme order.
+
+When you do need it, or when `base_css` is doing more than recolouring,
+`visual-design.md` has the rest: which of Potato's own rules will beat yours,
+the attributes a hand-written question needs for its answer to save, the design
+and accessibility rules, and a worked example that boots.
 
 ## Checking it
 

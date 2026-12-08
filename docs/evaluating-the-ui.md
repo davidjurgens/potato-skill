@@ -183,6 +183,10 @@ changes to the schema generators, so a scheme that gains a feature later will
 not gain it here. Most requests that sound like they need it are
 `instance_display.layout` plus scheme order.
 
+`visual-design.md` is the next read for either of the last two rows. It lists
+the Potato rules that override a first attempt at `base_css`, so a stylesheet
+that computes and does nothing has a place to start.
+
 With `base_css`, change what you meant to change. A rule that targets a bare
 element selector will reach the navbar and the admin pages too.
 
