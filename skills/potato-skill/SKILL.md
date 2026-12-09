@@ -340,12 +340,16 @@ what to reach for, in order, when a page is too long.
 `references/evaluating-the-ui.md` covers what to do with the rendered page. Read
 it before the first screenshot.
 
-`references/visual-design.md` is for going past the stock page: restyling it
-with `base_css` and Potato's colour tokens, replacing the form markup with
-`task_layout` so that answers still save, and the design and accessibility rules
-for a screen an annotator sees hundreds of times. It ships a worked example
-(item card, label chips with key badges, sticky answer panel, guide drawer,
-progress bar) that a test boots and drives. Read it before touching either key.
+`references/visual-design.md` is for going past the stock page. It opens with a
+stylesheet-only starter for `base_css` (item at reading width, sticky answer
+panel, 44px option rows, token colours for both themes) and a gallery of blocks
+to add to it: required cue and error state, slimmer instructions banner,
+metadata tags, span highlights, dialogue as chat turns, long-document title, image
+framing, a "Saved" pill. None needs `task_layout`. Below that it covers replacing
+the form markup with `task_layout` so that answers still save, the design and
+accessibility rules for a screen an annotator sees hundreds of times, and a
+worked example. Tests boot the starter, every gallery block and the example.
+Read it before touching `base_css` or `task_layout`.
 
 Without `instance_display`, Potato renders `text_key` as plain text — right for
 text classification, wrong for an image, a PDF, a dialogue or an agent trace.
@@ -778,7 +782,7 @@ refuses a body still holding a placeholder.
 | `modalities.md` | Images, video, audio, dialogue, 3D, listening tests, spectrograms, maps, protein structures, genome loci, glossing, ego networks — display, scheme and quirks |
 | `agent-traces.md` | Trace displays, the agent-evaluation schemes, world-model rollouts |
 | `evaluating-the-ui.md` | What to look at in a render, and when to stop |
-| `visual-design.md` | Custom CSS and form markup, design and accessibility rules for annotation screens, a worked example, a polish checklist |
+| `visual-design.md` | A stylesheet-only starter and gallery for `base_css`, custom form markup, design and accessibility rules for annotation screens, a worked example, a polish checklist |
 | `interviewing.md` | The multiple-choice question bank, for when the skill is invoked with no brief |
 | `phases-and-pages.md` | Consent, instructions, training, surveys, page files |
 | `experiments.md` | Conditions, screen-outs, page and question order, timed trials, self-paced reading, jsPsych, headphone checks, external tasks, cloze, LexTALE, list experiments, incentivized elicitation and bonus payment |

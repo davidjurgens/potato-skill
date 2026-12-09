@@ -386,7 +386,7 @@ MIRRORED_REFERENCES = {
     ),
     "visual-design.md": (
         "Designing a Custom Interface",
-        "Restyling the page, replacing the form markup, and keeping it fast, accessible and saving.",
+        "A stylesheet-only starter and gallery, replacing the form markup, and keeping it fast, accessible and saving.",
     ),
     "modalities.md": (
         "Images, Video, Audio and 3D",

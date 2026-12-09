@@ -1,17 +1,19 @@
 # Designing a custom interface
 
 `building-the-ui.md` covers what Potato lays out for you. This file covers what
-to do when the stock page is not enough: restyling it, replacing the form
-markup, and making the result look like it was designed for the task. Read the
-"Changing the interface" table in `evaluating-the-ui.md` first and stop at the
-first row that fixes the problem. Everything below the `base_css` row of that
-table is the expensive part.
+to do when the stock page is not enough. Read the "Changing the interface" table
+in `evaluating-the-ui.md` first and stop at the first row that fixes the
+problem. For a page that looks better without new markup, copy the
+stylesheet-only starter below and add blocks from the gallery after it. Replacing
+the form markup with a hand-written `task_layout` is the last resort, and the
+second half of this file is for that case.
 
 Every claim here was run on Potato 2.15.0 (the pinned commit) with Chromium
 driven by Playwright, except the ones listed under *Not verified* at the end.
-The worked example near the bottom is a four-question review task. A test in
-`tests/test_custom_layout.py` boots it and drives it with the keyboard, so the
-code in this file cannot drift from the server unnoticed.
+`tests/test_gallery.py` extracts the starter and every gallery block from this
+file, boots them against a real server and checks them, and
+`tests/test_custom_layout.py` does the same for the worked example near the
+bottom, so the code in this file cannot drift from the server unnoticed.
 
 ## Where to make changes
 
@@ -33,7 +35,7 @@ controls are the interface (hundreds of items an hour and the annotator's hand
 never leaves the keys), when the item is long enough that the answers scroll out
 of view, when two candidates must sit side by side as twins, or when the task
 needs a rubric next to the controls. A purely cosmetic wish is `base_css` and
-nothing else.
+nothing else: start from the starter below.
 
 **What it costs.** A file named by `task_layout` is read as written. It is not
 regenerated, so a label you add to `annotation_schemes` later does not appear in
@@ -62,7 +64,7 @@ nav.potato-navbar                         brand, status, #progress-counter, #ins
   footer.potato-footer
 ```
 
-**Six things in that stylesheet will beat a naive rule.** Each cost me a render
+**Nine things in that stylesheet will beat a naive rule.** Each cost me a render
 to find.
 
 | You write | Why nothing happens | Fix |
@@ -72,7 +74,11 @@ to find.
 | Zero margin and padding on a chip `label` | `.annotation-form fieldset label` pads each label 4px 6px and gives it a negative left margin | Prefix with `#annotation-forms` |
 | `color` on a `span`, `em`, `strong`, `b` or `i` inside a question | `.annotation-form fieldset span, ...` sets `color: var(--text-color) !important` | Build the part you want coloured from `small`, `kbd` or `div`, or accept `--text-color`, or use `!important` yourself |
 | A caption field with no box | Each `.display-field` carries a border and 24px padding | `.display-field[data-field-key="source"] { border: 0; padding: 0; background: none }` |
-| `gap` on `.instance-display-container` | The gap is an inline style from `instance_display.layout.gap` | Set it in the config |
+| `gap` on `.instance-display-container` | The gap is an inline style from `instance_display.layout.gap` | Set it in the config, or write `gap: ... !important`: a stylesheet `!important` beats a plain inline style |
+| `position: sticky` on the answer panel, which then scrolls away | `.shadcn-card` is `overflow: hidden` and `.shadcn-card-content` is `overflow-y: auto`; either is the scroll container sticky looks at | `.shadcn-card { overflow: clip }` and `.shadcn-card-content { overflow: visible }` |
+| `position: sticky; top: 0` or `top: 16px` | The navbar is sticky and 56px high, so the element sticks underneath it | `top: calc(56px + var(--space-md))` |
+| `position: sticky` on an item field | Each field's wrapper carries `style="position: relative"` | `position: sticky !important` |
+| A width on a question's content, which stays as narrow as its label | `fieldset[schema]` is `width: fit-content` | `#annotation-forms .annotation-form fieldset { width: 100% }` |
 
 ## Design principles
 
@@ -170,6 +176,474 @@ The navbar is a fixed purple in both themes, and its text is white. Its fill is
 `--navbar-bg`: overriding that in a stylesheet changed the navbar's computed
 background, and the white text then needs measuring against the new colour.
 
+## A stylesheet-only starter
+
+Start here. This `base_css` restyles the form Potato generates and changes no
+markup, so it follows the config: add a label or a question and the page picks it
+up. It gives the item a reading measure, puts the answers in a sticky panel on
+the right (one column below 900px), turns each radio and checkbox row into a
+44px target with a selected state, and quiets the source line. Every colour is a
+token, so `ui.theme: auto` works.
+
+```css
+/* Starter: restyles the form Potato generates. No markup changes, tokens only. */
+
+/* Page: a wider column, so the item and the answer panel fit side by side. */
+body:has(#annotation-forms) .container-fluid { max-width: 1180px; }
+
+/* Potato sets style="display: block" on #main-content once the item loads, and an
+   inline style beats a stylesheet rule unless the rule is !important. The :not()
+   keeps the loading state (display: none) hidden. */
+#main-content:not([style*="none"]) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 24rem;
+  column-gap: var(--space-xl);
+  align-items: start;
+}
+#main-content > * { grid-column: 1 / -1; }
+#main-content > .annotation-instructions-banner { grid-row: 1; }
+#main-content > .instance-area { grid-column: 1; grid-row: 2; border-bottom: 0; }
+/* The card is overflow: hidden and its content wrapper overflow-y: auto. Either one
+   becomes the scroll container sticky looks at, and nothing then sticks. clip still
+   rounds the corners and is not a scroll container. */
+.shadcn-card { overflow: clip; }
+.shadcn-card-content { overflow: visible; }
+/* The navbar is sticky and 56px high, so the panel sticks below it. The
+   max-height keeps a tall panel reachable: it scrolls inside itself. */
+#main-content > #annotation-forms {
+  grid-column: 2; grid-row: 2;
+  position: sticky; top: calc(56px + var(--space-md));
+  max-height: calc(100vh - 56px - 2 * var(--space-md)); overflow-y: auto;
+  padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--card);
+}
+@media (max-width: 900px) {
+  #main-content:not([style*="none"]) { display: block !important; }
+  #main-content > #annotation-forms { position: static; max-height: none; overflow: visible; margin-top: var(--space-lg); }
+}
+
+/* The item: reading width, generous leading, no box. */
+.instance-display-container { gap: var(--space-sm) !important; }   /* beats the inline gap */
+.display-field-resizable { resize: none; overflow: visible; min-height: 0 !important; max-height: none; }
+.display-field-resizable::after { display: none; }
+.instance-area .display-field { padding: 0; border: 0; background: none; margin-bottom: 0; }
+.instance-area .text-display-content { font-size: var(--text-lg); line-height: 1.7; max-width: 66ch; }
+/* Fields you want as a quiet caption: edit this list to name yours. */
+.instance-area [data-field-key="source"] .text-display-content,
+.instance-area [data-field-key="meta"] .text-display-content,
+.instance-area [data-field-key="id"] .text-display-content {
+  font-size: var(--text-sm); line-height: 1.4; color: var(--muted-foreground);
+}
+
+/* The panel: one box, questions separated by a hairline. */
+#annotation-forms > .annotation_schema {
+  display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0;
+}
+#annotation-forms .annotation_schema > .annotation-form {
+  flex: none; width: 100%; max-width: none; margin: 0; align-items: stretch;
+  padding: var(--space-md) 0; border: 0; border-top: 1px solid var(--border);
+  border-radius: 0; box-shadow: none;
+}
+#annotation-forms .annotation_schema > .annotation-form:first-child { border-top: 0; }
+/* fieldset[schema] is width: fit-content, which left every option row as narrow as its label. */
+#annotation-forms .annotation-form fieldset { width: 100%; max-width: none; padding: 0; min-width: 0; }
+.annotation-form legend {
+  padding: 0; margin-bottom: var(--space-sm);
+  font-size: var(--text-base); font-weight: 600; letter-spacing: 0;
+}
+
+/* Radio and checkbox options: the whole row is the target. Potato's label
+   covers only its own text, so a transparent layer over the row extends it. */
+#annotation-forms .shadcn-radio-option,
+#annotation-forms .shadcn-multiselect-item {
+  position: relative; min-height: 2.75rem; padding: 0 0.875rem; margin: 0;
+  border: 1px solid transparent; border-radius: var(--radius);
+  transition: background-color .12s, border-color .12s;
+}
+#annotation-forms .shadcn-radio-options,
+#annotation-forms .shadcn-multiselect-grid { gap: var(--space-xs); }
+#annotation-forms .shadcn-radio-option:hover,
+#annotation-forms .shadcn-multiselect-item:hover { background: var(--muted); }
+#annotation-forms .shadcn-radio-label,
+#annotation-forms .shadcn-multiselect-label {
+  display: flex; align-items: center; flex: 1; margin: 0; padding: 0;
+  font-weight: 400;
+}
+#annotation-forms .shadcn-radio-label::after,
+#annotation-forms .shadcn-multiselect-label::after { content: ""; position: absolute; inset: 0; }
+#annotation-forms .keybinding-badge {
+  margin-left: auto; padding: 0.2rem 0.4rem;
+  font-size: var(--text-xs); border: 1px solid var(--border);
+}
+/* Selected: fill, heavier edge and the filled dot or check Potato already draws,
+   so colour is never the only cue. */
+#annotation-forms .shadcn-radio-option:has(:checked),
+#annotation-forms .shadcn-multiselect-item:has(:checked) {
+  background: var(--primary-tint); border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+#annotation-forms .shadcn-radio-option:has(:checked) .shadcn-radio-label,
+#annotation-forms .shadcn-multiselect-item:has(:checked) .shadcn-multiselect-label { font-weight: 600; }
+#annotation-forms .shadcn-radio-option:has(:focus-visible),
+#annotation-forms .shadcn-multiselect-item:has(:focus-visible) {
+  outline: 3px solid var(--ring); outline-offset: 2px;
+}
+#annotation-forms .shadcn-radio-input,
+#annotation-forms .shadcn-multiselect-checkbox { flex: none; }
+
+/* Likert: bigger targets, the end labels under the scale instead of beside it. */
+#annotation-forms .shadcn-likert-scale {
+  display: grid; grid-template-columns: 1fr 1fr; max-width: none !important; width: 100%;
+}
+#annotation-forms .shadcn-likert-options { grid-column: 1 / -1; grid-row: 1; padding: 0; gap: 0; }
+#annotation-forms .shadcn-likert-endpoint {
+  grid-row: 2; padding: 0; max-width: none; font-size: var(--text-sm);
+}
+#annotation-forms .shadcn-likert-endpoint:last-child { grid-column: 2; justify-content: flex-end; }
+#annotation-forms .shadcn-likert-option { min-width: 2.75rem; padding: 0.5rem 0; }
+#annotation-forms .shadcn-likert-button { width: 1.5rem; height: 1.5rem; border-color: var(--muted-foreground); }
+#annotation-forms .shadcn-likert-button::after { content: ""; position: absolute; inset: 0; }
+#annotation-forms .shadcn-likert-track { left: 1.375rem; right: 1.375rem; top: 1.25rem; }
+#annotation-forms .shadcn-likert-label { font-size: var(--text-sm); }
+#annotation-forms .shadcn-likert-option:has(:focus-visible) { outline: 3px solid var(--ring); border-radius: var(--radius); }
+
+/* Text box: an edge you can see. */
+#annotation-forms .shadcn-textbox-input {
+  max-width: none; border-color: var(--muted-foreground); background: var(--card);
+}
+#annotation-forms .shadcn-textbox-input:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; box-shadow: none; }
+```
+
+The `config.yaml` it was tested with is the review task from the worked example
+below: one radio, one multiselect, one likert, one text box, no `task_layout`.
+`base_css` is the only line that differs from the stock page.
+
+**What I measured.** The same input on a stock page and a starter page (`2`,
+`4`, a likert point, a note, Next) wrote identical entries to `user_state.json`.
+A required radio left blank still blocked Next, outlined the question and printed
+the banner. Tab then Shift+Tab put a 3px ring on the focused row, Space ticked a
+focused checkbox, and the ring went away when focus moved on, so a selected row
+and a focused row look different. At 1280px the item text was 19px at a line
+height of 1.7, capped at 66ch, and the panel was 384px wide. After scrolling
+900px into a long item the panel sat at y=72 (navbar 56px plus 16px). In a 560px
+window the panel was 470px high with 762px of content and scrolled inside
+itself. At 390px the page was one column with no sideways scroll. Text on the
+card measured 19.9 and 17.0 (item, questions), 10.31 and 11.99 (options), 4.83
+and 6.91 (caption, hint-level text), and every control edge (radio, checkbox,
+likert circle, text box) 4.83 to 7.76 against the card. `tests/test_gallery.py`
+boots a stock page and a starter page on the same config and compares what they
+save.
+
+**The whole-row target.** Potato's radio and checkbox labels cover only their own
+text. The stylesheet stretches each label's `::after` over the whole option row,
+so a click anywhere on the row lands on the label and checks its input; the
+likert circle does the same over its column. A click 6px from the right end of
+the Mixed row selected it, and a click on the number under a likert circle
+selected that point. No script is involved.
+
+**Three things the starter had to undo**, each found by looking at a rule that
+had no effect:
+
+- The card is `overflow: hidden` and its content wrapper is `overflow-y: auto`.
+  Either makes that element the scroll container that `position: sticky` looks
+  at, so the panel scrolled away with the page. `overflow: clip` keeps the rounded
+  corners and is not a scroll container.
+- `fieldset[schema]` is `width: fit-content`. Option rows were as wide as their
+  labels and the selected fill stopped short of the panel edge.
+- The navbar is sticky and 56px high. A panel with `top: 16px` sticks under it
+  and loses its first 40px.
+
+**What to change for your task.** The caption list (`source`, `meta`, `id`)
+names the `instance_display` fields that should read as a quiet line instead of
+a heading-sized one; replace it with yours. Everything else follows the config.
+A task whose items are always short can drop the `@media` and sticky lines and
+keep one column.
+
+**What it does not cover.** I ran it on `radio`, `multiselect`, `likert` and
+`text`. Types that draw their own widget (`slider`, `span`'s label picker,
+`image_annotation`, `pairwise`, `ranking`) fall back to Potato's styling inside
+the panel and I did not restyle them; the span label picker is shown in the
+gallery below.
+
+## Gallery
+
+Each of these is one block to append to the starter, so they stack: a page can
+carry the starter, the banner and the required cue at once. None needs a
+`task_layout`. Where one needs a line of config, the block says so. Each was
+rendered in light and dark at 1280px, and at 390px where the layout changes.
+
+### Required cue and error state
+
+A required question shows the word "required" after its legend until it is
+answered. If Next is refused, Potato puts `required-unfilled` on the question
+and the stylesheet tints it and adds "Answer required" in `--destructive-text`.
+The error banner above Next takes the same tokens.
+
+```css
+/* Required questions: a quiet cue while unanswered, a clear state after a refused Next. */
+#annotation-forms .annotation-form:has([validation="required"]):not(:has(:checked)) legend::after {
+  content: "required"; margin-left: var(--space-sm);
+  font-size: var(--text-xs); font-weight: 400; color: var(--muted-foreground);
+}
+/* Potato adds .required-unfilled to each unanswered required form when Next is refused.
+   Negative margin plus equal padding grows the box without moving the content. */
+#annotation-forms .annotation_schema > .annotation-form.required-unfilled {
+  width: calc(100% + 2 * var(--space-md)); margin: 0 calc(-1 * var(--space-md)); padding: var(--space-md);
+  border: 1px solid var(--destructive-text); border-radius: var(--radius);
+  background: var(--destructive-tint);
+}
+#annotation-forms .annotation-form.required-unfilled:has([validation="required"]) legend::after {
+  content: "Answer required"; margin-left: var(--space-sm);
+  font-size: var(--text-sm); font-weight: 600; color: var(--destructive-text);
+}
+.required-fields-error {
+  display: none; align-items: center; gap: var(--space-sm);
+  margin: var(--space-md) 0 0; padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--destructive-text); border-radius: var(--radius);
+  background: var(--destructive-tint); color: var(--destructive-text);
+  font-size: var(--text-dense);
+}
+.required-fields-error[style*="block"] { display: flex !important; }
+```
+
+The cue is generated content, so Chromium includes it in the group's accessible
+name ("Overall sentiment required"). It hides once an option is checked, which
+means a required text box, where `:checked` never matches, shows it permanently.
+It is a cue, not a validator: the server still refuses Next on the config's
+`required`. Measured: the cue is 4.83 and 6.91 on the card (light and dark);
+"Answer required" and the banner text are 6.87 and 8.47 on `--destructive-tint`.
+
+### Instructions banner
+
+Potato opens the banner on every item (see the end of this file), so the default
+cost is 108px of height on every page. This version is a slim line with no grey
+header. Measured with the review config: 108px open before, 75px open and 40px
+closed after. It does not stay closed between items; that is Potato's script.
+
+```css
+/* Instructions banner: one slim line when closed, text in the reading colour when open. */
+.annotation-instructions-banner { margin-bottom: var(--space-md); background: none; }
+.annotation-instructions-banner summary {
+  padding: var(--space-sm) var(--space-md); background: none; color: var(--foreground);
+  font-size: var(--text-dense);
+}
+.annotation-instructions-banner summary:hover { background: var(--muted); }
+.annotation-instructions-banner summary:focus-visible { outline: 3px solid var(--ring); outline-offset: -3px; }
+.annotation-instructions-content { padding: 0 var(--space-md) var(--space-sm); font-size: var(--text-dense); }
+.annotation-instructions-content p { margin: 0 0 var(--space-xs); }
+```
+
+### Metadata strip
+
+Fields such as an id, a category and a date are context, not the item. This turns
+them into small tags above the text, with the field label inside the tag. It
+needs a `label` on each metadata field in `instance_display` and a
+`layout.direction` of `vertical`; the CSS then lays the container out as a
+wrapping row, so the tags sit on one line and the item keeps the full width.
+
+```yaml
+instance_display:
+  layout: {direction: vertical, gap: "8px"}
+  fields:
+    - {key: id, type: text, label: ID}
+    - {key: source, type: text, label: Category}
+    - {key: date, type: text, label: Posted}
+    - {key: text, type: text}
+```
+
+```css
+/* Metadata strip: id, category, date as small tags above the item. Name your own
+   fields in the first list; everything else keeps the full width. */
+#main-content .instance-display-container {
+  flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: var(--space-sm) !important;
+}
+#main-content .instance-display-container > .display-field-resizable { flex: 1 0 100%; order: 1; }
+#main-content .instance-display-container > .display-field-resizable:has(
+  [data-field-key="id"], [data-field-key="source"], [data-field-key="date"], [data-field-key="rating"]) {
+  flex: 0 0 auto; order: 0;
+}
+.instance-area .display-field:is([data-field-key="id"], [data-field-key="source"], [data-field-key="date"], [data-field-key="rating"]) {
+  display: flex; align-items: baseline; gap: var(--space-xs);
+  padding: 0.125rem 0.625rem; border: 1px solid var(--border); border-radius: 999px;
+}
+.instance-area .display-field:is([data-field-key="id"], [data-field-key="source"], [data-field-key="date"], [data-field-key="rating"]) .display-field-label { margin: 0; font-size: var(--text-sm); }
+.instance-area .display-field:is([data-field-key="id"], [data-field-key="source"], [data-field-key="date"], [data-field-key="rating"]) .text-display-content {
+  font-size: var(--text-sm); line-height: 1.4; font-weight: 600; color: var(--text-color);
+}
+```
+
+At 390px the tags wrap to a second line and the item stays below them. The
+value is `--text-color` (10.31 and 11.99 on the card) and the label
+`--muted-foreground` (4.83 and 6.91). The tag edge is `--border`, 1.27 and 1.7,
+which is fine for decoration and would not be for a control.
+
+### Span highlights
+
+Potato draws a span as an overlay with its own label chip and a delete button,
+colouring each from the label's colour. The stock chip is black with white text
+and a red button. This keeps the label's own colour as a tint and makes the chip
+and button readable in both themes, and gives the text enough line height that a
+chip does not sit on the line above.
+
+```css
+/* Span highlights: roomier lines so the label above a highlight does not sit on the
+   previous line, and a label chip tinted from the label's own colour. */
+.span-target-text { line-height: 2.2 !important; padding-top: var(--space-md) !important; }
+.span-overlay-pure .span-label {
+  background: color-mix(in srgb, var(--span-colour) 16%, var(--card)) !important;
+  color: var(--foreground) !important;
+  border: 1px solid var(--span-colour);
+  font-size: var(--text-xs) !important;
+}
+.span-overlay-pure .span-delete-btn { background: var(--muted) !important; color: var(--foreground) !important; border: 1px solid var(--muted-foreground) !important; }
+```
+
+`--span-colour` is set by Potato on each chip, from the label's colour. The
+fill and edge on the text are inline styles written by `span-core.js` (a 20%
+tint and an 80% edge), so I left them alone: the page text under the three fills
+Potato gave my three labels measured 15.1 to 15.5 in the light theme and 13.6 to
+14.1 in the dark. The chip text is 16.72 and 15.2, the delete button's × 18.1 and
+14.27. The test makes a span with the mouse, reads the chip's computed style and
+confirms the span reaches `user_state.json`.
+
+### Dialogue as chat turns
+
+For an `instance_display` field of `type: dialogue`: the first speaker on the
+left in a grey bubble, the second on the right in the accent tint, the name above
+each turn. Speakers beyond the second share the first speaker's side; tell them
+apart by name. Only styling changes, so the text in the DOM, which span offsets
+are measured against, is as before.
+
+```css
+/* Dialogue as chat turns: the first speaker on the left, the second on the right,
+   the name above each turn. Only styling; the text in the DOM is unchanged, so
+   span offsets are not affected. */
+#main-content .display-type-dialogue .dialogue-display-content {
+  display: flex; flex-direction: column; gap: var(--space-sm); max-width: 66ch;
+}
+#main-content .display-type-dialogue .dialogue-turn {
+  max-width: 85%; margin: 0; padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border); border-radius: var(--radius) var(--radius) var(--radius) 2px;
+  background: var(--muted); font-size: var(--text-md); line-height: 1.6;
+}
+#main-content .display-type-dialogue .dialogue-turn[data-speaker-index="1"] {
+  align-self: flex-end; border-radius: var(--radius) var(--radius) 2px var(--radius);
+  background: var(--primary-tint);
+}
+#main-content .display-type-dialogue .dialogue-speaker {
+  display: block; margin: 0 0 var(--space-xs);
+  font-size: var(--text-sm); font-weight: 600; color: var(--text-color);
+}
+```
+
+Name and text on the grey bubble measure 9.38 and 10.08, on the tinted one 8.86
+and 10.02. Potato's own dark-theme rules for a turn
+(`:root[data-theme="dark"] .dialogue-turn.turn-even`) outrank a plain class
+selector, so these rules start at `#main-content` to beat them.
+
+### Long documents
+
+When the item is several screens long, the answer panel already stays in view.
+This adds a sticky title under the navbar, so the reader knows which document
+they are in, and a little more leading. It needs a field with the key `title`.
+
+```css
+/* Long document: the title stays under the navbar while the body scrolls. */
+#main-content .instance-display-container > .display-field-resizable:has([data-field-key="title"]) {
+  position: sticky !important; top: 56px; z-index: 2;
+  padding: var(--space-sm) 0; background: var(--card); border-bottom: 1px solid var(--border);
+}
+.instance-area [data-field-key="title"] .text-display-content {
+  font-size: var(--text-base); font-weight: 600; line-height: 1.4; color: var(--foreground);
+}
+.instance-area [data-field-key="text"] .text-display-content { line-height: 1.75; text-wrap: pretty; }
+```
+
+`!important` on `position` is needed because the wrapper carries
+`style="position: relative"`. After scrolling 900px into a long item the title
+sat at y=56 and the panel at y=72. I did not add a reading
+progress bar; the scroll-driven animation that would draw one is not in every
+browser.
+
+### Image items
+
+The stock image is 812px wide and about 540px tall on the 1280px page, and pushes
+the answers below the fold. With the starter the picture sits beside the panel;
+this block caps its height to the window and sets it on a neutral mat. The
+`<img>` carries an inline `max-width`, hence `!important`.
+
+```css
+/* Image items: the whole picture fits the window beside the answer panel, on a
+   neutral mat. The inline max-width on the <img> needs !important to override. */
+.instance-area .image-zoom-container {
+  display: flex; justify-content: center; padding: var(--space-sm);
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted);
+}
+.instance-area .display-image {
+  max-width: 100% !important; max-height: calc(100vh - 56px - 6rem); width: auto; height: auto;
+  border-radius: calc(var(--radius) - 2px);
+}
+```
+
+I ran it on `type: image` with `zoomable: true`. The zoom buttons are Potato's
+and sit inside the mat. `image_annotation`, which draws on the picture, is a
+different widget and is not covered.
+
+### A "Saved" confirmation
+
+Potato dispatches a `potato:annotations-saved` event on `document` after
+`/updateinstance` accepts a save. The autosave fires it 500ms after a click or
+keypress and 800ms after typing stops. A short script in `custom_footer_html`
+turns it into a pill in the bottom corner. The pill appears when the server
+accepted the save, not at the key press. A refused save, which Potato reports in its own banner, does not fire it.
+
+```yaml
+custom_footer_html: |
+  <div class="ux-saved" role="status" aria-live="polite"></div>
+  <script>
+    (function () {
+      var el = document.querySelector('.ux-saved'), timer;
+      document.addEventListener('potato:annotations-saved', function () {
+        el.textContent = 'Saved';
+        clearTimeout(timer);
+        timer = setTimeout(function () { el.textContent = ''; }, 2000);
+      });
+    })();
+  </script>
+```
+
+```css
+/* Saved: a small confirmation, written by the footer script when Potato reports a
+   save. Empty it is visually hidden but stays in the page, so a screen reader that
+   already knows the live region announces the text when it arrives. */
+.ux-saved {
+  position: fixed; left: var(--space-md); bottom: var(--space-md); z-index: 1040;
+  padding: var(--space-xs) var(--space-md); border: 1px solid var(--border); border-radius: 999px;
+  background: var(--card); color: var(--foreground); font-size: var(--text-sm);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.ux-saved::before { content: "\2713\00a0"; content: "\2713\00a0" / ""; }
+.ux-saved:empty {
+  position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0);
+}
+.ux-saved:empty::before { content: none; }
+```
+
+Pressing Next reloads the page, so the pill from the last autosave is gone by
+then; it confirms the answers saved while the annotator is still on the item.
+In the run, one press of `1` produced one event, the pill read "Saved" at 1.5s
+and was empty again at 4s. Its text is 19.9 and 16.97 on the card. I did not
+listen to the live region with a screen reader.
+
+### Left out
+
+**A shortcut cheat sheet.** Every option already carries its key as a badge, and a
+separate list would repeat them. A page that builds the list from the
+`data-key` attributes could not go stale, but it would need a script inside a
+panel Potato rewrites, and I did not run one.
+
+**Per-label colours on categories.** See principle 4 above.
+
 ## Wiring custom markup so the answers save
 
 Do not write the markup from scratch. Boot the task once with the stock page,
@@ -223,9 +697,11 @@ with the styled box as its next sibling. `display: none` or `hidden` would take
 the input out of the Tab order and out of the accessibility tree, and the
 shortcuts and screen readers would lose it with the mouse-only look.
 
-## Motifs
+## Motifs for a hand-written layout
 
-Each of these is in the worked example below, with the exact CSS and markup.
+Each of these is in the worked example below, with the exact CSS and markup. They
+need a `task_layout`; the starter and gallery above cover the same ground without one
+where Potato's own markup allows it.
 
 **The item card.** One bordered box holding the item at reading measure, with
 the source or id as a muted caption above it rather than a second box. Declare
@@ -391,9 +867,12 @@ body:has(#annotation-forms) .container-fluid { max-width: 1180px; }
 #main-content > * { grid-column: 1 / -1; }
 #main-content > .annotation-instructions-banner { grid-row: 1; }
 #main-content > .instance-area { grid-column: 1; grid-row: 2; border-bottom: 0; }
+/* sticky needs a scroll container that does not scroll: see the starter above. */
+.shadcn-card { overflow: clip; }
+.shadcn-card-content { overflow: visible; }
 #main-content > #annotation-forms {
   grid-column: 2; grid-row: 2;
-  position: sticky; top: var(--space-md);
+  position: sticky; top: calc(56px + var(--space-md));
 }
 @media (max-width: 900px) {
   #main-content:not([style*="none"]) { display: block !important; }
@@ -760,6 +1239,23 @@ print(page.locator("#annotation-forms").aria_snapshot())
 - **Forced colours mode.** Selected state is a fill and an inset ring; both
   vanish under `forced-colors: active`. I did not add or test a fallback.
 - **Touch.** Target sizes are right on paper; nothing was driven by touch.
+- **The starter beside other features.** The grid places the banner, the item
+  and the panel by row. Pages that add their own blocks inside `#main-content`
+  (AI help, a triage flag, prior answers, a second item area) were not run with
+  it, and auto-placed blocks may land in an odd row.
+- **The starter on other schema types.** I ran `radio`, `multiselect`, `likert`
+  and `text`, and the span label picker. `slider`, `ranking`, `pairwise`,
+  `multirate` and the rest take the panel's width and Potato's own styling.
+- **`color-mix()`, `:is()`, `:has()` with a selector list, `overflow: clip` and
+  `text-wrap: pretty`** in Firefox and Safari. The first four are in current
+  versions of both; I did not run them. Without `overflow: clip` the panel does
+  not stick and the page is otherwise intact.
+- **Dialogue with more than two speakers, or with `indent_replies`.** The chat
+  turns key on `data-speaker-index="1"`; a threaded display keeps its own
+  indentation and I did not look at how the two combine.
+- **The saved pill beside a slow server.** I ran it against a local one. A save
+  that takes seconds would show the pill late, which is the truth, but I did not
+  see it.
 - **Types other than radio, likert, multiselect and text** hand-written into a
   layout file.
 - **`custom_footer_html`** beyond reading where the template places it.
