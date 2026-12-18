@@ -296,6 +296,10 @@ Agreement across two open-coded passes is not a κ. The codebooks differ, so
 compare coverage and code co-occurrence, and expect to reconcile the codebooks
 before any number means anything.
 
+`qualitative-coding.md` covers the tools for once coding is under way: the
+coded segments page, auto-coding, word counts, agreement per code on a shared
+codebook, and QDPX to and from NVivo, ATLAS.ti and MAXQDA.
+
 **Scale points.** 5 or 7 for a Likert. Even numbers force a side, which is a
 design choice and not a default. If the researcher says "1 to 5", give all five
 points a written label — bare numbers mean different things to different

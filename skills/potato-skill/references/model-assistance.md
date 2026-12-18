@@ -293,10 +293,12 @@ warning rather than failing.
 ## The blocks past `ai_support`
 
 `ai_support` puts a button beside a scheme. Three other blocks put a model in the
-loop at other points. On 2.11.1 Potato documents their sub-keys (25 under
+loop at other points. Potato documents their sub-keys (37 under
 `active_learning`, 23 under `icl_labeling`, 2 under `arena`), and
-`config-keys-nested.md` lists them. What follows is what I set and what the
-server then said it had.
+`config-keys-nested.md` lists them. What follows is what I set on 2.11.1 and
+what the server then said it had. From 2.16.2 `active_learning.confidence_method`
+and `consistency_samples`, and the vectorizer's `ngram_range`, are read; the
+2.16.2 notes say they were accepted and ignored before. I have not run them.
 
 **`active_learning`** reorders the queue by what a classifier finds hard, and
 needs `assignment_strategy: active_learning` to have any effect on assignment.
@@ -401,8 +403,19 @@ count as assistance and are withheld too. The admin dashboard gets an **AI
 influence** tab, and `/admin/api/ai_influence` returns the same report as JSON.
 Per scheme it holds `assisted` and `held_out` groups (`n_pairs`,
 `model_agreement`, `gold_accuracy`, `alpha`) and `model_agreement_difference`
-with `difference_ci95`. Without `fraction` the report carries a note saying to set
-one. Run on the packaged `examples/ai-assisted/assist-holdout` example (30%) with
+with `difference_ci95`.
+
+**From 2.16.0 a study with attention checks or gold standards gets a hold-out
+it did not ask for.** With `attention_checks.enabled` or `gold_standards.enabled`
+and no `fraction`, Potato holds assistance back from 10% of pairs, so the checks,
+which are never assisted, are not the only unassisted items. On 2.16.2 the boot
+log said `ai_support.holdout.fraction unset; using 0.1 so quality-control items
+are not the only unassisted items; set fraction: 0 to turn this off`, and
+`/admin/api/ai_influence` reported `holdout_fraction: 0.1`. With `fraction: 0`
+it reported 0.0 and the note `No comparison group: set
+ai_support.holdout.fraction to hold assistance back from a share of annotators'
+items.` Tell the researcher, because one item in ten loses its suggestions, and
+set `fraction: 0` if they want every ordinary item assisted. Run on the packaged `examples/ai-assisted/assist-holdout` example (30%) with
 three annotators on ten reviews: the pre-selected answer was absent on 11 of 30
 item views, and the endpoint reported 19 assisted and 11 held-out pairs. Potato
 says the tab prints a difference only once each group has 10 answers on items
@@ -518,34 +531,40 @@ drive it instead:
    aimed at metered providers; against your own GPU they measure tokens rather
    than money.
 
-   **The cap only binds a model Potato has a price for.**
+   **From 2.16.0 the cap refuses a model Potato has no price for.**
    Prices come from a table of 62 rows compiled into `potato/ai/cost.py`,
-   matched by the longest substring of the model name. That gives five states, and they are not
-   equally loud:
+   matched by the longest substring of the model name, and some endpoints are
+   priced at zero because the study runs them. Checked on 2.16.2 with
+   `cap_usd: 0.10` and 500 items of about 100 words:
 
-   | State | Cap | Log |
+   | Model and endpoint | Price | Under the cap |
    |---|---|---|
-   | Its own row | binds | silent |
-   | A dated snapshot of a row (`<model>-20260901`) | binds | silent |
-   | Matched to a shorter row, so priced as a relative | binds, on that rate | warns, and names `ai_budget.prices` |
-   | No row contains it | does not bind, run proceeds | warns |
-   | Local endpoint | binds, at zero | silent |
+   | Its own row, or a dated snapshot of one | the row's | binds |
+   | Matched to a shorter row, so priced as a relative | that row's, with a warning naming `ai_budget.prices` | binds, on that rate |
+   | `vllm`, `ollama` and the other self-hosted types, on any host | zero | runs |
+   | `openai` or `openai_vision` on `localhost`, model in no row | zero | runs |
+   | `openai` or `openai_vision` on another host, model in no row | none | **refused** |
+   | `huggingface`, model in no row | none | **refused** |
+   | `gpt-4o` behind a `localhost` proxy | the `gpt-4o` row | binds, at $0.66 projected |
 
-   Measured on 2026-09-07 against Potato at `1f8dab21`, 500 items of about 100
-   words: an unpriced model projected 107,500 tokens and no dollar figure, and
-   ran through a `cap_usd: 0.10` untouched --
+   The refusal happens before any call:
 
    ```
-   ai_budget.cap_usd is set but 'gemini-3.0-pro' has no price on record, so
-   this run cannot be checked against it. Projected 107,500 tokens.
+   ai_budget.cap_usd is set, and 'gemini-3.0-pro' has no price on record, so
+   this run cannot be checked against the cap. Nothing has been run.
    ```
 
-   The third row of that table is the one that used to be silent, and it is
-   the more dangerous of the two: an absent price gives you no number, while a
-   price taken from a shorter row gives you a confident one. It runs in both
-   directions -- an unlisted new generation picks up an older, cheaper rate and
-   the cap lets spend through; an unlisted cheap variant picks up its expensive
-   parent's rate and the cap refuses runs you could afford.
+   Before 2.16.0 the same run went through the cap untouched, with a warning.
+   The fifth row is the one that catches the setup this file recommends: the
+   first example above points `openai_vision` at a lab vLLM server, and on 2.16
+   any `cap_usd` refuses it until the model has a row. `[0, 0]` is the row for a
+   server you run.
+
+   The shorter-row match is the dangerous one, because it gives a confident
+   number rather than none. It runs in both directions -- an unlisted new
+   generation picks up an older, cheaper rate and the cap lets spend through;
+   an unlisted cheap variant picks up its expensive parent's rate and the cap
+   refuses runs you could afford.
 
    **Fix it in the config rather than waiting for a release.**
    `ai_budget.prices` is merged over the built-in table by the same matching
@@ -556,11 +575,13 @@ drive it instead:
      cap_usd: 0.10
      prices:
        gemini-3.0-pro: [1.0, 8.0]   # USD per million tokens, input then output
+       google/gemma-4-12B-it-qat-w4a16-ct: [0, 0]   # our own vLLM server
    ```
 
-   Measured on the same run: without it the batch above was unpriced and ran;
-   with it the batch was projected at $0.46 and refused. The warning stops
-   too, because it was only ever saying the cap had nothing to bind.
+   Measured on the same run: without the `gemini-3.0-pro` row the batch was
+   refused as unpriced; with it the batch was projected at $0.46 and refused as
+   over the cap. The `[0, 0]` row let an `openai` endpoint on a remote host
+   through.
 
    No rate is written down here, and none should be: the next repricing makes
    it wrong without making it look wrong. Ask at the moment you need it:
@@ -574,9 +595,9 @@ drive it instead:
    next to what Potato would charge. It names the row the charge came from,
    whether that row was the model's own or a relative's, and whether the number
    came from your `ai_budget.prices` rather than the table. Run it before
-   choosing a `cap_usd`, not after. Self-hosted endpoints are skipped rather
-   than reported as unpriced, because zero is already the right answer for
-   them. With no network it says so and falls back, which is a different
+   choosing a `cap_usd`, not after. It asks Potato whether each endpoint is
+   self-hosted, using its `base_url`, and skips the ones Potato prices at zero;
+   an unpriced one gets a line saying the cap will refuse it. With no network it says so and falls back, which is a different
    sentence from "that model is not listed"; do not read one as the other.
 
    **A disagreement it reports is a question, not a verdict.** The catalogue is

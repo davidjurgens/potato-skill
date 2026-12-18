@@ -59,6 +59,12 @@ GENERATED = [
 #: keys, literals, phase names, filenames, and the three type names the pack
 #: deliberately calls out as *not* being types.
 PROSE_IDENTIFIERS = {
+    # the answer "Nothing to mark here" (2.16.2), stored per item in
+    # user_state.json and exported as `<scheme>.nothing_here`. A stored and
+    # exported name, not a config key, so no registry claims it; written in
+    # building-the-ui.md so an analyst counts it before reading an empty span
+    # list as "nothing there"
+    "nothing_here",
     # sub-keys of one `link_types` entry on a `span_link` scheme. Two levels
     # inside a scheme entry, which is past where any registry describes a
     # config; they are read in span_link.py:78-79

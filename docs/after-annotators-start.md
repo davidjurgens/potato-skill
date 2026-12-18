@@ -165,7 +165,18 @@ Stop, wipe, start.
 `items.json`) with a content hash, and `potato snapshot verify config.yaml pilot`
 re-hashes it and exits 0 on a match. I ran those, and `list`, against a running
 server; `show`, `diff` and `tag` take the same ids and I did not run them. The
-bundle leaves out the account roster and key files, per Potato's docs. `potato snapshot deposit config.yaml pilot --check` lists
+bundle leaves out the account roster and key files, per Potato's docs.
+
+From 2.16.2 snapshots are format 2. A snapshot made on 2.16.2 had `"format": 2`
+and `"potato_version": "2.16.2"` in `manifest.json`, `create` printed that it
+had left out `user_config.json` (`the account roster (password hashes)`), and
+each line of `annotations.jsonl` held one annotator's answer to one scheme on
+one item, such as `{"annotator": "coder_a", "item": "i4", "schema": "codes",
+"value": {"spans": [["People", 34, 56]]}}`. The 2.16.2 notes say format 2 adds
+span links, coreference chains and events, and that `snapshot diff` between a
+format 1 and a format 2 snapshot says so, because those answers would otherwise
+show as added; I did not diff across formats. A snapshot cited from before the
+upgrade is format 1, so diff it knowing that. `potato snapshot deposit config.yaml pilot --check` lists
 what a Zenodo deposit would send and refuses until you pass
 `--annotator-ids-public`, because the bundle carries each annotator's id and saved
 state. I did not make a deposit: the Zenodo upload is unverified here.

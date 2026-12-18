@@ -292,6 +292,22 @@ re-runs them to green. `working_dir` is copied into a per-session workspace unde
 `.potato-sandboxes/`, so the repository you point at is not the one the agent
 edits; check the copy, not the original, when you want to see what it did.
 
+From 2.16.0 `working_dir` must not hold the study's own files. On 2.16.2,
+`working_dir: .` stopped `potato start` with `live_coding_agent.working_dir (.)
+is the task directory or contains it, so the agent's workspace would hold
+admin_api_key.txt, the project database and every annotator's answers`, and
+`./annotation_output` stopped it with `overlaps the annotation output
+directory`. `./workspace` got past that check. `potato validate` passed all
+three, so boot the config before calling it done. Point it at the project the
+agent works on, never at `.`.
+
+`claude_sdk` is the exception to the container. Claude Code's tools run on the
+host, so with `sandbox_mode: container` `potato start` refused: `claude_sdk runs
+Claude Code's own tools on the host, outside the 'container' sandbox. Use
+sandbox_mode: trusted (with acknowledge_untrusted_code_execution: true), or
+another backend such as anthropic_tool_use`. Only use it when the annotators
+are people you would give a shell to.
+
 The task box the annotator sees is seeded from the field the display is bound to.
 Bind it to the field holding the task text, not to the one naming the repository,
 or the box arrives holding the repository name and the annotator has to retype
@@ -299,7 +315,10 @@ the task before starting the agent. Which directory the agent gets is `working_d
 job, so the key is free to carry the prompt.
 
 `live_agent` drives a real browser, so it needs `playwright` and a browser
-installed (`pip install playwright && playwright install chromium`). Its
+installed (`pip install playwright && playwright install chromium`). Potato's
+2.16.0 notes say it opens only public http and https addresses, and that a host
+it should reach anyway, such as a staging site on the lab network, goes in
+`live_agent.url_allowlist`; I did not run that. Its
 `endpoint_type` takes `anthropic_vision`, `ollama_vision` or `openai_vision` —
 the last is what an OpenAI-compatible server such as vLLM needs, and the shipped
 example's comment names only the first two. The system prompt has to ask for an

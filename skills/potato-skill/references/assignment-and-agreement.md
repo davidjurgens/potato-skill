@@ -122,6 +122,10 @@ novice}`, and `max_annotations_per_user: 20`:
 Nobody got 20. An annotator who reaches their cap is shown the completion page,
 the same as finishing the corpus.
 
+Potato's 2.16.2 notes add that with `per_annotator_quota.default` set, the
+per-user cap on the admin dashboard is locked, because the default already sets
+everyone's limit; change the config instead. I did not try the dashboard.
+
 A role named in `user_roles` with no matching `by_user_role` entry is not an
 error and does not warn -- that annotator silently gets `default`, which is
 carol above.
@@ -445,9 +449,12 @@ agreement_metrics:
   enabled: true
 ```
 
-`agreement_metrics` recognizes `enabled` and nothing else — `metrics`, `measures`,
-`types`, `min_annotators` and `by_scheme` are all rejected by `--strict`. The
-measures follow from the schema kinds; there is nothing to select.
+`agreement_metrics` recognizes `enabled` and, from 2.16.2, `refresh_interval`:
+seconds between reloads of the admin Agreement panel, which otherwise loads once
+with the page. `refresh_interval: 30` validated and `5` was an error, since the
+floor is 10. `metrics`, `measures`, `types`, `min_annotators` and `by_scheme` are
+all rejected by `--strict`. The measures follow from the schema kinds; there is
+nothing to select.
 
 ### Reading the agreement report
 

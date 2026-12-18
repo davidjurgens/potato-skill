@@ -130,6 +130,16 @@ listing a large bucket on every poll for S3 and GCS and is refused for
 `after_last_key` on `azure_blob`. No read from a real bucket was run, so the
 credentials, the listing and the polling are unverified.
 
+**From 2.16.2 `data_files` and `data_sources` load together**, files first.
+Before, `data_files` was ignored when `data_sources` was set, so a config that
+has both now has more items. On 2.16.2 a study with two items in `data_files`
+and two from a `type: file` source listed `f1`, `f2`, `s1`, `s2`. A source that
+cannot load now stops the server instead of being skipped: an unknown `type`
+failed `potato validate` and `potato start` with `data_sources[0] has invalid
+type 'nosuch'. Valid types: file, url, google_drive, dropbox, s3, huggingface,
+google_sheets, database, gcs, azure_blob`. The 2.16.2 notes say a missing
+credentials file and a refused endpoint stop it too; I did not run those.
+
 Sources can be polled for new rows, which is how a task keeps ingesting while
 annotators work. Pair with `automation` (rules over incoming items) and `triage`
 (rank what arrives). Both are in `modes-and-subsystems.md`.
@@ -147,6 +157,14 @@ so a bare filename resolves against the site root and 404s. Measured across one
 page on 2.8.2-26: `image`, `gallery`, `video`, `audio`, `pdf`,
 `audio_dialogue` and `web_agent_trace` all need the prefix in the data, and all
 of them except `pdf` fail without a word on the page.
+
+**From 2.16.0 a file goes only to people who have an item that names it.**
+`media_access` defaults to `per_item`. On 2.16.2 an annotator whose queue held
+item `f1` got 200 for the `media/a.png` that `f1` names and 403 for the files
+other items named; with no session the same request answered 401, and the admin
+key got 200. Potato's description of the key says a file no item names, such as
+a logo or an example image in the instructions, needs only a sign-in, and that
+`media_access: signed_in` gives any signed-in account any file; I ran neither.
 
 `/media/` sends `X-Content-Type-Options: nosniff` on every response, errors
 included. HTML, SVG and XML files also get `Content-Security-Policy: sandbox`, so

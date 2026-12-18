@@ -273,7 +273,10 @@ Potato prices it from a table compiled into the package that matches on the
 longest substring of the model name. A model the table does not list is priced
 from whatever shorter row its name happens to contain, and `ai_budget.cap_usd`
 then refuses or permits work on that number. Potato logs a warning when that
-happens, but the projection it warns about is still the one the cap uses.
+happens, but the projection it warns about is still the one the cap uses. A
+model no row contains, on an endpoint Potato does not count as self-hosted, is
+refused outright under a cap from 2.16.0, and that includes an OpenAI-compatible
+endpoint pointed at a lab GPU server: give it `[0, 0]` in `ai_budget.prices`.
 
 ```bash
 python <skill-dir>/scripts/model_prices.py config.yaml
@@ -779,7 +782,7 @@ refuses a body still holding a placeholder.
 | `finding-a-design.md` | The Potato Showcase, and what to change before reusing a design |
 | `writing-guidelines.md` | Label definitions, tie-break rules, the codebook an annotator reads |
 | `recording-decisions.md` | `DESIGN.md`, `QUESTIONS.md`, and estimating effort |
-| `annotation-types.md` | All 76 types with worked examples *(generated)* |
+| `annotation-types.md` | All 86 types with worked examples *(generated)* |
 | `building-the-ui.md` | `instance_display`, display types, spans, shortcuts, `display_logic` |
 | `modalities.md` | Images, video, audio, dialogue, 3D, listening tests, spectrograms, maps, protein structures, genome loci, glossing, ego networks — display, scheme and quirks |
 | `agent-traces.md` | Trace displays, the agent-evaluation schemes, world-model rollouts |
@@ -791,6 +794,7 @@ refuses a body still holding a placeholder.
 | `quality-control.md` | Training, attention checks, gold standards, adjudication, side-file formats |
 | `assignment-and-agreement.md` | Quotas, ordering, and which metric each schema kind gets |
 | `modes-and-subsystems.md` | The rest of Potato, routed from what the researcher said |
+| `qualitative-coding.md` | QDA once coding has started: coded segments, auto-coding, word counts, agreement per code, QDPX to and from NVivo, ATLAS.ti and MAXQDA |
 | `model-assistance.md` | `ai_support` against a self-hosted LLM: where the keys go, which `endpoint_type` works; training a model on the annotations |
 | `labeling-engine.md` | Models label, people label a blind sample, contracts decide what is accepted (2.11) |
 | `interrogating-potato.md` | Recovering an undocumented block from the validator and the boot log |

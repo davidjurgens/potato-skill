@@ -30,6 +30,7 @@ nav:
       - Attention Checks and Gold Standards: quality-control.md
       - Assignment and Agreement: assignment-and-agreement.md
       - Modes and Subsystems: modes-and-subsystems.md
+      - Qualitative Coding: qualitative-coding.md
       - Model Assistance From a Self-Hosted Endpoint: model-assistance.md
       - Letting Models Label and People Certify: labeling-engine.md
   - Data:

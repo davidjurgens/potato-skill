@@ -151,7 +151,25 @@ def near_names(model: str, index: dict, limit: int = 5) -> list:
 # ------------------------------------------------- what Potato would charge
 
 
-def _call_with_overrides(func, model, endpoint_type, overrides):
+def _self_hosted(cost, model, endpoint_type, base_url):
+    """Whether Potato prices this endpoint at zero because the study runs it.
+
+    From 2.16.0 that depends on where `base_url` points as well as on the
+    endpoint type: an `openai` endpoint on localhost is free, the same endpoint
+    on a lab GPU server is unpriced, and a cap refuses it. Potato's own
+    `is_self_hosted` decides; an older Potato only had the type list.
+    """
+    decide = getattr(cost, "is_self_hosted", None)
+    if decide is not None:
+        try:
+            return bool(decide(endpoint_type, base_url, model))
+        except TypeError:
+            pass
+    return (endpoint_type or "").lower() in getattr(
+        cost, "LOCAL_ENDPOINTS", frozenset())
+
+
+def _call_with_overrides(func, model, endpoint_type, overrides, base_url=None):
     """Call a pricing function, passing `overrides` only if it accepts them.
 
     `ai_budget.prices` is newer than this script's oldest supported Potato.
@@ -160,6 +178,13 @@ def _call_with_overrides(func, model, endpoint_type, overrides):
     config says otherwise -- the report would be about a study nobody is
     running.
     """
+    if base_url:
+        # From 2.16.0 the price of an endpoint can depend on its host.
+        try:
+            return (func(model, endpoint_type, overrides or None,
+                         base_url=base_url), bool(overrides))
+        except TypeError:
+            pass
     if not overrides:
         return func(model, endpoint_type), False
     try:
@@ -168,7 +193,8 @@ def _call_with_overrides(func, model, endpoint_type, overrides):
         return func(model, endpoint_type), False
 
 
-def potato_price(model: str, endpoint_type: str, overrides: dict = None) -> dict:
+def potato_price(model: str, endpoint_type: str, overrides: dict = None,
+                 base_url: str = None) -> dict:
     """Ask the installed Potato what it would charge, and whether it is sure.
 
     Imports rather than reimplements. Two copies of a matching rule is the
@@ -183,19 +209,23 @@ def potato_price(model: str, endpoint_type: str, overrides: dict = None) -> dict
         return {"available": False, "reason": str(exc)}
 
     prices, used_overrides = _call_with_overrides(
-        cost.price_for, model, endpoint_type, overrides)
+        cost.price_for, model, endpoint_type, overrides, base_url)
     exact = getattr(cost, "price_matched_exactly", None)
     result = {
         "available": True,
         "input": prices[0] if prices else None,
         "output": prices[1] if prices else None,
         "as_of": getattr(cost, "PRICES_AS_OF", "unknown"),
-        "local": (endpoint_type or "").lower() in getattr(
-            cost, "LOCAL_ENDPOINTS", frozenset()),
+        # Self-hosted means Potato charges nothing for it. A table model
+        # behind a localhost proxy (LiteLLM in front of OpenAI) is on this
+        # machine and still charged, so the price decides, not the host alone.
+        "local": (_self_hosted(cost, model, endpoint_type, base_url)
+                  and (prices is None or not any(prices))),
         # None where the installed Potato predates the check, which is a
         # different thing from "it matched exactly" and is reported as such.
         "matched_exactly": (_call_with_overrides(
-            exact, model, endpoint_type, overrides)[0] if exact else None),
+            exact, model, endpoint_type, overrides, base_url)[0]
+            if exact else None),
         "overridden": False,
     }
     if prices is not None and not result["local"]:
@@ -228,12 +258,13 @@ def models_in_config(config: dict, base: str) -> list:
     """
     found, seen = [], set()
 
-    def add(model, endpoint_type, where):
-        key = ((model or "").lower(), (endpoint_type or "").lower())
+    def add(model, endpoint_type, where, base_url=None):
+        key = ((model or "").lower(), (endpoint_type or "").lower(),
+               (base_url or "").lower())
         if model and key not in seen:
             seen.add(key)
             found.append({"model": model, "endpoint_type": endpoint_type or "",
-                          "where": where})
+                          "base_url": base_url, "where": where})
 
     def walk(node, path):
         if not isinstance(node, dict):
@@ -244,7 +275,8 @@ def models_in_config(config: dict, base: str) -> list:
         inner = node.get("ai_config")
         if isinstance(inner, dict):
             add(inner.get("model"), node.get("endpoint_type"),
-                f"{path}.ai_config" if path else "ai_config")
+                f"{path}.ai_config" if path else "ai_config",
+                inner.get("base_url"))
         sidecar = node.get("ai_config_file")
         if isinstance(sidecar, str):
             full = sidecar if os.path.isabs(sidecar) else os.path.join(base, sidecar)
@@ -255,7 +287,7 @@ def models_in_config(config: dict, base: str) -> list:
                     merged = {}
                 add(merged.get("model"),
                     merged.get("endpoint_type") or node.get("endpoint_type"),
-                    sidecar)
+                    sidecar, merged.get("base_url"))
             else:
                 found.append({"model": None, "endpoint_type": "",
                               "where": sidecar, "missing": True})
@@ -287,7 +319,8 @@ def _gap(ratio: float) -> str:
 
 
 def review(model: str, endpoint_type: str, index: dict,
-           have_catalogue: bool = True, overrides: dict = None) -> dict:
+           have_catalogue: bool = True, overrides: dict = None,
+           base_url: str = None) -> dict:
     """One model's two prices and what the difference means.
 
     `have_catalogue` is carried rather than inferred from an empty index.
@@ -295,7 +328,7 @@ def review(model: str, endpoint_type: str, index: dict,
     findings, and reporting the second as the first is how a reader concludes
     a model is unlisted when nothing ever asked.
     """
-    potato_says = potato_price(model, endpoint_type, overrides)
+    potato_says = potato_price(model, endpoint_type, overrides, base_url)
     # A self-hosted model is already correctly priced at zero, so looking it up
     # can only produce noise: a near-name suggestion for a checkpoint nobody is
     # billing for reads as though the zero were a gap to fill.
@@ -336,6 +369,11 @@ def review(model: str, endpoint_type: str, index: dict,
         report["verdict"] = (
             "no live prices available, so this is Potato's compiled table "
             "alone -- the thing this script exists to second-guess")
+        if potato.get("input") is None:
+            report["verdict"] += (
+                ". Potato has no price for it, so from 2.16.0 an "
+                "`ai_budget.cap_usd` refuses the run; give it a row in "
+                "`ai_budget.prices` (`[0, 0]` for a server you run)")
     elif live and potato.get("input") is not None:
         ratio = potato["input"] / live["input"] if live["input"] else None
         if potato.get("matched_exactly") is False:
@@ -364,8 +402,10 @@ def review(model: str, endpoint_type: str, index: dict,
             report["verdict"] = "the shipped table agrees with the live rate"
     elif live and potato.get("input") is None:
         report["verdict"] = (
-            "no price on record in Potato, so it reports tokens and no cost. "
-            "The live rate above is what a run would actually cost")
+            "no price on record in Potato, so it reports tokens and no cost, "
+            "and from 2.16.0 an `ai_budget.cap_usd` refuses the run. Give it a "
+            "row in `ai_budget.prices`. The live rate above is what a run "
+            "would actually cost")
     elif not live and potato.get("input") is not None:
         report["verdict"] = (
             "not in the live catalogue, and Potato prices it anyway from "
@@ -424,6 +464,9 @@ def main(argv=None) -> int:
     parser.add_argument("--endpoint-type", default="",
                         help="Endpoint type for --model, so a self-hosted one "
                              "is not reported as unpriced")
+    parser.add_argument("--base-url", default=None,
+                        help="Endpoint base_url for --model; whether Potato "
+                             "counts it as self-hosted can depend on the host")
     parser.add_argument("--offline", action="store_true",
                         help="Skip the network and use the last fetch")
     parser.add_argument("--timeout", type=int, default=20)
@@ -436,7 +479,7 @@ def main(argv=None) -> int:
     targets, base, overrides = [], ".", None
     for name in args.model:
         targets.append({"model": name, "endpoint_type": args.endpoint_type,
-                        "where": "--model"})
+                        "base_url": args.base_url, "where": "--model"})
     if args.config:
         path = os.path.abspath(args.config)
         if not os.path.isfile(path):
@@ -491,7 +534,7 @@ def main(argv=None) -> int:
                  "shape may have changed.")
     reports = [review(t["model"], t.get("endpoint_type", ""), index,
                       have_catalogue=catalogue is not None,
-                      overrides=overrides)
+                      overrides=overrides, base_url=t.get("base_url"))
                for t in targets]
     as_of = next((r["potato"].get("as_of") for r in reports
                   if r["potato"].get("available")), "")

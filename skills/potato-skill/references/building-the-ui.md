@@ -564,33 +564,62 @@ nothing. It now opens at the ends in grey, reading "No range set", with both
 hidden inputs empty and no `data-modified` until the first drag. (`pairwise` used
 to pre-select its tie tile the same way; that went in 2.8.2.)
 
-### `required` on a composite widget means "touched", not "answered"
+### `required` on a composite widget
 
 A scheme that answers through a hidden JSON input — `agent_scorecard`,
 `handoff_review`, `failure_attribution`, `consensus_tracking`, `tool_call_review`,
-`image_annotation`, most of the trace family — is checked for requiredness by
-testing that input for a non-empty string. One click anywhere inside satisfies
-the whole scheme.
+`image_annotation`, most of the trace family — used to count as answered after
+one click anywhere inside it. On 2.8.2-10 a scorecard of ten cells, marked
+`required: true`, let Next through with one cell scored.
 
-Measured on 2.8.2-10, with all three schemes on the page marked `required: true`.
-Answer nothing and Next is blocked, naming all three. Then pick a responsible
-agent, flag one of five handoffs, click one of ten scorecard cells, and Next goes
-through with:
+From 2.8.2-11 the agent-evaluation widgets count their cells: the same
+scorecard blocked with "Score each agent and the team as a whole (1 of 10
+scored)". `agent-traces.md` has the details. Potato's 2.16.2 notes add that an
+empty structure (`[]`, or a tier map of empty lists) no longer answers a
+required image, audio or video question, that a span answers only its own
+scheme, that a required `span_link` or `coreference` scheme needs a link and a
+required `event_annotation` scheme an event, and that the last item no longer
+ends the study while a required question is open. I have not run those 2.16.2
+checks. A study that passed annotators through on an empty drawing before the
+upgrade stops them now, and "Nothing to mark here" (`nothing_option`) is the
+answer for an item with nothing to draw.
 
+`constant_sum` checks its budget, and other composite schemes may still pass on
+a partial answer. If completeness matters, say the count in the question text
+("score all four"), and check it at export: the stored JSON has one key per
+cell, so a per-item count is a few lines of pandas.
+
+### "Nothing to mark here"
+
+From 2.16.2 a required marking question (span, image, audio, video, link,
+coreference, event and about a dozen more; Potato's
+`docs/annotation-types/schemas_and_templates.md` lists them) gets a checkbox
+under the widget, and ticking it answers the question. Before, an item with
+nothing to mark could only be passed by drawing something or by leaving the
+question optional.
+
+```yaml
+annotation_schemes:
+- annotation_type: span
+  name: people
+  description: Mark every person
+  labels: [PER]
+  required: true
+  nothing_option: "No person in this sentence"   # the checkbox text; false removes it
 ```
-scorecard = {"agents":{"planner":{"did its own job":1}},"team":{},"milestones":{}}
-attribution = {"responsible_agent":"coder","decisive_step":null,"reason":""}
-```
 
-Four agents times two dimensions plus two team dimensions is ten questions, and
-the check is satisfied by one. `constant_sum` is the exception, because its
-budget rule was added by hand; nothing generalises it to declared cells.
+Driven in Chromium on 2.16.2 with that scheme: Next stayed on item 1 until the
+box was ticked, then moved on. `user_state.json` stored the tick apart from the
+spans, as `"instance_id_to_nothing": {"n1": ["people"]}`, and the CSV export
+had a column for it, the scheme name followed by `.nothing_here`, reading `True`. Potato's docs say the JSONL
+export carries a `nothing_here` list, that marks on the same item override the
+tick, and that adjudication, snapshots, training (`{"nothing_here": true}` as
+a correct answer) and MCP's `submit_annotation` all take it; I ran none of those.
 
-So `required` on these buys you "the annotator interacted with it" and not much
-else. If completeness matters, say the count in the question text ("score all
-four"), and check it at export — the stored JSON has the shape you need, one key
-per cell, so a per-item count is a few lines of pandas rather than an eyeball
-pass.
+Write the checkbox text as a statement about the item, not about the
+annotator, and say in the instructions when to use it. In analysis, a tick and
+an untouched optional question are different answers, so count
+`nothing_here` before reading an empty span list as "nothing there".
 
 ### Free text is one line unless you say otherwise
 

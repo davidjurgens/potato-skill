@@ -111,6 +111,14 @@ def _counts():
         "examples_without_phases": load_manifest()["count"] - with_phases,
         "keyword_shapes": len(_kw_shapes),
         "price_rows": len(price_table),
+        # Sub-keys documented under each model-in-the-loop block, stated in
+        # model-assistance.md so a reader knows how much the nested reference
+        # covers; 2.16 took active_learning from 25 to 37 with nothing failing.
+        "active_learning_sub_keys": sum(
+            1 for k in sub_docs if k.startswith("active_learning.")),
+        "icl_labeling_sub_keys": sum(
+            1 for k in sub_docs if k.startswith("icl_labeling.")),
+        "arena_sub_keys": sum(1 for k in sub_docs if k.startswith("arena.")),
         "jspsych_plugins": len(_jspsych_plugins),
     }
 
@@ -126,6 +134,12 @@ CLAIMS = [
     ("SKILL.md", r"ships (\d+) example projects", "examples"),
     ("SKILL.md",
      r"There are (\d+)\. `references/annotation-types.md`", "annotation_types"),
+    ("SKILL.md", r"\| `annotation-types.md` \| All (\d+) types", "annotation_types"),
+    ("references/model-assistance.md", r"\((\d+) under\s+`active_learning`",
+     "active_learning_sub_keys"),
+    ("references/model-assistance.md", r"(\d+) under `icl_labeling`",
+     "icl_labeling_sub_keys"),
+    ("references/model-assistance.md", r"(\d+) under `arena`", "arena_sub_keys"),
     ("SKILL.md",
      r"lists the (\d+) documented \*\*top-level\*\* keys", "documented_top_keys"),
     ("SKILL.md",

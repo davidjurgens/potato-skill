@@ -47,13 +47,27 @@ At this level `min_accuracy`, `max_attempts`, `num_items`, `show_feedback`,
 how you find the real ones.
 
 Inside the two nested blocks an unknown key is a warning, not an error.
-`passing_criteria` takes `min_correct`, `require_all_correct`, `max_mistakes`,
-`max_mistakes_per_question` and `max_attempts`; `feedback` takes
+`passing_criteria` takes `min_correct`, `require_all_correct`, `count_retries`,
+`max_mistakes`, `max_mistakes_per_question` and `max_attempts`; `feedback` takes
 `show_explanations` and `allow_retry`. Anything else passes validation and logs
 `Unknown key training.feedback.enabled is ignored (known: allow_retry,
 show_explanations)`, so `min_accuracy: 0.6` under `passing_criteria` validates
 and does nothing. The pass mark is `min_correct`, a count of correct answers
 rather than a share; a value that is not a positive integer is a fatal error.
+
+**From 2.16.0 only a first attempt counts.** A question answered correctly on a
+retry no longer counts toward `min_correct` or `require_all_correct`, and
+`min_correct` defaults to the number of questions, so a study that leaves it
+unset fails an annotator on one wrong first answer. On 2.16.2 with three
+practice questions and no `passing_criteria`, one wrong first answer ended
+training on "Training Not Passed", with no Try Again, and `user_state.json`
+recorded `failed: true`. With `min_correct: 2`, or with `count_retries: true`
+(the scoring before 2.16.0), the same wrong answer followed by correct ones
+passed. A `min_correct` above the number of questions fails `potato validate`:
+`training.passing_criteria.min_correct is 4, but the training data has 3
+question(s), so no annotator can pass`. Set `min_correct` on purpose and tell
+the researcher what it means: three of four on the first try is a different
+gate from four of four.
 
 `failure_action` is `move_to_done` (default) or `repeat_training`, and any
 other value is a fatal error. `annotation_schemes` lets the practice questions
@@ -143,7 +157,18 @@ Notes:
   "Failed to load image. Check the URL or CORS settings." and the console showed
   a 404 for a URL made out of the instance's own prose.)
 - Grading is per scheme against `correct_answers`. Schemes you omit are not
-  graded. Span schemes are not graded. There is no way to express a gold span here.
+  graded. From 2.16.2 a span scheme is graded: its answer is a list of spans,
+  each with a `label` and either `text` (the first occurrence, or the one
+  `occurrence` names) or `start` and `end`. A trainee span counts when its label
+  matches and it overlaps the answer span by at least half of their combined
+  extent, and any extra span makes the answer wrong. With the answer
+  `{"label": "PER", "text": "Ada Lovelace"}` in *Yesterday Ada Lovelace met
+  Charles.*, marking *Ada Lovelace* or *Lovelace* passed, and *Ada* alone, the
+  right span plus *Charles*, or nothing at all failed. A `text` that does not
+  occur in the question stops `potato start` (`'Grace' does not occur 1 time(s)
+  in the text`), but `potato validate` passed the same file, so boot it.
+  Potato's `docs/workflow/training_phase.md` says link, coreference and event
+  schemes are still not graded.
 - Progress shows as `Question 1 / 3` with a running `Correct: n · Mistakes: n`,
   and a correct answer advances with `Correct! Moving to next question.`
 - State lands in `annotation_output/<user>/user_state.json` under
@@ -384,9 +409,18 @@ name that is not in the config is skipped silently. Seeds are applied only when
 the user has **no** annotation for that item yet, so a returning annotator sees
 their own answers rather than the model's.
 
+**`allow_modification: false` locks the seed** from 2.16.2; before that the key
+was ignored and every study ran unlocked. On 2.16.2, with item `t01` seeded
+`category: Bug`, saving `Feature` answered 409 with `The answer to 'category'
+was pre-filled by a model and this study does not allow changes to it.`, and
+saving `Bug` answered 200. Use it when people are confirming labels, not
+correcting them, and say so in the instructions, because the annotator sees a
+radio they cannot change.
+
 I ran this with plain labels. `show_confidence` and `highlight_low_confidence`
-need per-prediction confidences in the same field, and I did not supply any, so
-take those two keys as documented rather than driven.
+need per-prediction confidences in the same field, and I did not supply any.
+Potato's 2.16.2 notes say both were ignored before that release and are read
+now; I have not seen either on a page.
 
 **A seed the annotator never looks at is saved as their answer.** Measured: an
 item seeded `category: Bug`, with the annotator answering only the other

@@ -202,6 +202,25 @@ class TestAPriceTheConfigSetsItself:
         assert priced["overridden"] is False
         assert (priced["input"], priced["output"]) == cost.PRICE_TABLE["gpt-4o"]
 
+    def test_self_hosted_follows_the_host_as_potato_does(self):
+        """From 2.16.0 the same endpoint type is free on localhost, unpriced on
+        a lab server (and refused under a cap), and a table model behind a
+        localhost proxy is still charged. The helper has to agree with Potato
+        on all three, or it calls a run free that Potato will refuse."""
+        import inspect
+        cost = pytest.importorskip("potato.ai.cost")
+        if "base_url" not in inspect.signature(cost.price_for).parameters:
+            pytest.skip("this Potato prices endpoints without their host")
+        here = model_prices.potato_price(
+            "my-model", "openai", None, "http://localhost:8000/v1")
+        lab = model_prices.potato_price(
+            "my-model", "openai", None, "http://gpu.lab.example:8001/v1")
+        proxy = model_prices.potato_price(
+            "gpt-4o", "openai", None, "http://localhost:4000")
+        assert here["local"] and here["input"] == 0, here
+        assert not lab["local"] and lab["input"] is None, lab
+        assert not proxy["local"] and proxy["input"], proxy
+
     def test_an_older_potato_is_not_a_traceback(self):
         """The overrides argument is newer than the oldest Potato supported."""
         def two_args_only(model, endpoint_type):

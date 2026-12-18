@@ -448,6 +448,10 @@ MIRRORED_REFERENCES = {
         "Assignment and Agreement",
         "Who annotates what, and which agreement measure follows from it.",
     ),
+    "qualitative-coding.md": (
+        "Qualitative Coding",
+        "Coded segments, auto-coding, agreement per code, and QDPX round trips.",
+    ),
     "modes-and-subsystems.md": (
         "Modes and Subsystems",
         "The whole-task modes a brief can be asking for without naming.",
