@@ -448,6 +448,10 @@ MIRRORED_REFERENCES = {
         "Assignment and Agreement",
         "Who annotates what, and which agreement measure follows from it.",
     ),
+    "mcp.md": (
+        "Potato's MCP Servers",
+        "The authoring tools, a running study's tools, tokens and machine annotators.",
+    ),
     "qualitative-coding.md": (
         "Qualitative Coding",
         "Coded segments, auto-coding, agreement per code, and QDPX round trips.",

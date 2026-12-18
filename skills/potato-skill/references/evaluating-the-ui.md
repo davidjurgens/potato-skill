@@ -213,3 +213,45 @@ A handover that says "renders correctly" is not evidence. Say what you checked:
 > survive navigating away and back — neither is visible in a static render.
 
 The second paragraph is the part that makes the first one worth reading.
+
+## `check_ui.py` in detail
+
+`walk_task.py` proves the answers reach the server. It says nothing about whether
+a person can find the questions.
+
+```bash
+python <skill-dir>/scripts/check_ui.py \
+    --url http://localhost:8000 --config config.yaml --shots ui/
+```
+
+It measures each page in the live layout rather than judging a PNG, and reports
+what `validate` and `--screenshot` both miss:
+
+- **Which schemes and which button are below the fold**, with pixel positions, at
+  the same 1280×900 the screenshot uses. It is the check you cannot make with
+  `--screenshot` alone.
+- **How many screens tall each page is.** Over about two and a half, reach for
+  `instance_display.layout` before the study starts, not after.
+- **Schemes declared and never detected** on the annotation page — a scheme that
+  did not render, or a `display_logic` gate the initial state never satisfies.
+- **Image, canvas, video and audio widgets that came up empty**, which is the one
+  failure a screenshot genuinely cannot distinguish from success.
+- **Keyboard shortcuts claimed by two labels.** Only the first works and nothing
+  warns you.
+
+A config with a duplicate `key_value` and ten questions on one page passes
+`potato validate --strict` with `OK — no issues found`.
+
+The walk starts at the landing page and goes forward, so on a real corpus all
+twelve steps are annotation pages and a `poststudy` survey is hundreds of items
+out of reach. Measure that page on its own:
+
+```bash
+python <skill-dir>/scripts/check_ui.py \
+    --config config.yaml --phase poststudy --phase consent
+```
+
+That boots a throwaway debug server per phase and lands directly on the phase
+route. It takes `consent`, `instructions`, `training`, `annotation` and
+`poststudy` — not `prestudy`, which the preview route table does not carry and
+which the ordinary walk reaches anyway because it comes first.

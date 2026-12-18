@@ -31,6 +31,7 @@ nav:
       - Assignment and Agreement: assignment-and-agreement.md
       - Modes and Subsystems: modes-and-subsystems.md
       - Qualitative Coding: qualitative-coding.md
+      - Potato's MCP Servers: mcp.md
       - Model Assistance From a Self-Hosted Endpoint: model-assistance.md
       - Letting Models Label and People Certify: labeling-engine.md
   - Data:

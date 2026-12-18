@@ -198,7 +198,7 @@ CLAIMS = [
     # and the two it left out were the write and the
     # destructive one, which are the two an admin most needs to know about.
     ("AGENTS.md", r"Potato has\s+(\d+) study tools", "live_tools"),
-    ("SKILL.md", r"Potato has\s+(\d+) study tools, among them", "live_tools"),
+    ("references/mcp.md", r"Potato has\s+(\d+) study tools, among them", "live_tools"),
 
     # An author whose file is not one of these shapes gets "Loaded 0 patterns",
     # which reads as an empty file rather than an unrecognised one. The number

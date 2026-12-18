@@ -377,3 +377,57 @@ The second paragraph is what makes the first one worth reading.
 Leave the server running only if that was asked for, and if you do, write down
 the URL, the port, the pid, how to stop it and how to start it again. A running
 server nobody can restart is a one-shot demo.
+
+## `walk_task.py` in detail
+
+```bash
+python <skill-dir>/scripts/walk_task.py \
+    --url http://localhost:8000 --config config.yaml --task-dir .
+```
+
+It registers a fresh annotator, answers every page, walks to the end, goes back
+to an earlier item, and reads `annotation_output/<user>/user_state.json` to check
+the server kept what the page showed. Pass `--config` on a task with a practice
+round: training grades the answer, so without the model answers the walk loops on
+the first question whose right answer is not the first option.
+
+Four things it is checking, each of which has shipped broken:
+
+1. A conditional scheme appears once its gate is answered. A hidden input still
+   has a bounding box, so visibility has to be judged on the ancestor chain.
+2. Answers survive **navigating away and back**. Never test this with a refresh:
+   browsers restore form state themselves, so the check passes when the server
+   stored nothing.
+3. The workflow reaches its own last page.
+4. The answers are in `user_state.json`, not just on the screen.
+
+Left alone it answers generically — first option for everything — so it proves
+the machinery works, not that the labels make sense. Two flags go further.
+
+**`--grade`** answers the gold and attention items from the files the config
+names and reports the verdict Potato recorded for each, read out of
+`annotation_output/quality_control_results.json` rather than recomputed. It
+needs `--config` and `--task-dir`, and it keeps three outcomes apart, because
+they send you to three different places:
+
+- **graded wrong** — the answer never reached the grader, or the labels in the
+  side file are not the labels in `annotation_schemes`
+- **too fast** — `attention_checks.min_response_time` refused the answer for
+  arriving quickly, whatever it said. That is the walker's speed, not a fault
+  in the item
+- **never served** — the walk did not meet the item at all. Checks are injected
+  on a frequency, so a short walk can finish having seen none, and an empty
+  results file otherwise reads exactly like a study running with quality
+  control switched off
+
+**`--answers file.json`** takes `{instance id: {scheme: label}}` and annotates
+with those. This is the half a script cannot do for itself: read the items and
+the guidelines, decide the labels yourself, and the walk types them in. A label
+set nothing fits and an instruction that contradicts the labels are both
+invisible to a first-option pass and obvious to this one.
+
+Spans, a drag-and-drop sort and a canvas region it still cannot drive; it names
+the schemes it left holding nothing when it stops. For those,
+`references/running-a-task.md` has the selectors, the span-drag recipe including
+the scroll offset that stops the drag landing on the navbar, and a driver to
+adapt.

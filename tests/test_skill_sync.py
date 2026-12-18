@@ -49,6 +49,9 @@ HAND_WRITTEN = [
     os.path.join("references", "building-the-ui.md"),
     os.path.join("references", "evaluating-the-ui.md"),
     os.path.join("references", "experiments.md"),
+    # Moved out of SKILL.md when it was slimmed; its tool and key names were
+    # checked there and stay checked here
+    os.path.join("references", "mcp.md"),
 ]
 GENERATED = [
     os.path.join("references", "annotation-types.md"),
@@ -73,11 +76,6 @@ PROSE_IDENTIFIERS = {
     # inside a scheme entry, which is past where any registry describes a
     # config; they are read in span_link.py:78-79
     "allowed_source_labels", "allowed_target_labels",
-    # `ai_support.endpoint_type`, named bare because it is the one key the
-    # subsystem refuses to start without and the error message quotes it that
-    # way. KNOWN_CONFIG_KEYS records `ai_support` as an opaque block, so no
-    # sub-key of it resolves; ai_endpoint.py:664 is the check that raises
-    "endpoint_type",
     # the module that rejects a non-string label. Named in the warning about
     # YAML booleans because its message is what the boot log prints, and a
     # reader grepping for it needs the real module name
@@ -87,12 +85,6 @@ PROSE_IDENTIFIERS = {
     # two levels deep, so `breakpoints.mobile` resolves and `mobile` alone does
     # not; config_module.py's layout entry is where both are declared
     "mobile", "tablet",
-    # Python's stdlib call for a distribution version, named in the note about
-    # where a version number comes from. It is not a Potato identifier and
-    # deliberately so: the point of that passage is that the stdlib answer and
-    # `potato.__version__` disagree depending on the directory you run them in,
-    # which is why the pack tells you to ask `potato --version` instead
-    "importlib.metadata.version",
     # The data key the `spreadsheet` display reads its column names from, named
     # in prose in the note about {columns, rows}. Like the display_options
     # below it lives in no registry -- the display types' data contracts are
@@ -178,8 +170,8 @@ PROSE_IDENTIFIERS = {
     # the columns jspsych-bridge.js stamps on every trial, and the object it
     # hands the timeline. Browser code, which no Python registry sees
     "potato_user", "potato_run_id", "potato_attempt", "potato.conditions",
-    # real commands and a provider name, not config keys
-    "preview", "destroy",
+    # a real command, not a config key
+    "preview",
     # files a running task writes, or the pack tells you to create
     "server.log", "user_state.json",
     # the key the training file must be wrapped in (flask_server.py:1072)

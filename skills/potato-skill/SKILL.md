@@ -12,104 +12,68 @@ second job is the one with a validator behind it, which is why it is tempting to
 start and stop there. It is the least likely to be where the study breaks.
 
 Read `AGENTS.md` in the project root if it is there — it carries project
-conventions on top of this.
+conventions on top of this. This file is the map: each section below names the
+reference that holds the detail, and the reference map at the end lists them
+all. Open the reference before writing the part of the config it covers.
 
 ## If you were invoked with no task described
 
 Someone typed `/potato-skill` and there is no brief in the conversation. Do not
-start building, and do not open with "what would you like to make?" — a
-researcher who has not used Potato cannot answer that usefully.
-
-Ask for one sentence, propose a design from it, then confirm only what you had
-to guess. `references/interviewing.md` is the question bank: the opening ask,
-the four-line proposal, then two rounds of multiple-choice covering the
-modality, the unit, the response format, annotators per item, quality control,
-the export target and who gets to log in — then a third round that offers the
-seven capability clusters as a menu and drills into only what gets ticked.
-
-Two things it is emphatic about. Ask what **modality** the data is, every time:
-it decides the display, the scheme family and the per-family key that says where
-the media lives, and getting it wrong is silent. And do not push phases —
-`consent`, `training` and `prestudy` are protocol decisions, most tasks want
-none of them, and a researcher who needs one knows they need it.
-
-The standing rule to build with stated assumptions rather than wait still holds
-— it applies once the interview has something to assume *from*. With nothing at
-all in context, asking four structured questions is faster for the researcher
-than any guess you could make.
-
+start building, and do not open with "what would you like to make?" Ask for one
+sentence, propose a design from it, then confirm only what you had to guess.
+`references/interviewing.md` is the question bank. Ask what **modality** the
+data is, every time, and do not push phases: `consent`, `training` and
+`prestudy` are protocol decisions most tasks do not want.
 
 ## Installing Potato
-
-Most of this skill drives the `potato` command and imports Potato's registries.
-Neither works if the package is not in the environment you are running commands
-in.
 
 ```bash
 python -c "import potato" || pip install potato-annotation
 ```
 
-Do not use `potato --version` as that guard. Releases up to 2.7 have no such
-flag and exit 2 with a usage message, so the `||` branch fires every time and a
-released wheel lands on top of whatever was already installed, an editable
-checkout included. An import is the version-independent check.
-
-For the version itself, ask Potato: `potato --version` where it exists, and
-`report_issue.py` otherwise. Neither `importlib.metadata.version` nor
-`potato.__version__` is reliable on its own -- each gives a different answer
-depending on which directory you run it from. `references/reporting-upstream.md`
-has the measurements.
-
-The browser walk in `scripts/walk_task.py` additionally needs Playwright:
-`pip install 'potato-annotation[preview]' && playwright install chromium`.
+Do not use `potato --version` as that guard: releases up to 2.7 have no such
+flag, so the `||` branch fires every time and overwrites whatever was
+installed. `references/reporting-upstream.md` has how to read the version. The
+browser walk needs Playwright: `pip install 'potato-annotation[preview]' &&
+playwright install chromium`.
 
 ## The scripts in this skill
 
 Nine of the procedures below are scripts rather than instructions, because they
 are long enough to get wrong by hand and they are what you will run repeatedly.
-They live beside this file in `scripts/`.
-
-The commands below write this file's directory as `<skill-dir>`; put the real
-path in its place. Claude Code shows it as "Base directory for this skill" when
-the skill loads. An `npx skills add` install puts it at `.agents/skills/potato-skill/`
-for Codex and Cursor and at `.claude/skills/potato-skill/` for Claude Code. A `/plugin install`
-keeps it in Claude Code's plugin cache, so read the path rather than assume
-one.
+They live beside this file in `scripts/`. The commands write this file's
+directory as `<skill-dir>`; Claude Code shows the real path as "Base directory
+for this skill" when the skill loads.
 
 | Script | What it does |
 |---|---|
 | `boot_and_check.py config.yaml -p 8000` | Boots, waits for a 200, and names every feature that is configured but loaded nothing |
-| `walk_task.py --url … --config … --task-dir .` | Registers an annotator, walks the whole study, and checks the answers reached `user_state.json` **as the values it submitted**. `--grade` answers the gold and attention items from their own files and reports the verdict Potato recorded; `--answers file.json` annotates with judgements you supply instead of first options |
+| `walk_task.py --url … --config … --task-dir .` | Walks the whole study as a new annotator and checks the answers reached `user_state.json`; `--grade` checks gold and attention items, `--answers` types in your own labels |
+| `check_ui.py --url … --config config.yaml` | Measures every page: schemes below the fold, empty media, missing controls, keyboard conflicts; `--phase poststudy` reaches a page the walk cannot |
 | `estimate_effort.py config.yaml --rate 15` | Items, annotators needed, minutes each, total hours and cost |
 | `find_design.py --type span --with-instructions` | Searches 608 published task designs in the Potato Showcase |
 | `handover.py config.yaml --confirm` | Removes the accounts you made while testing and writes `RUNNING.md` |
-| `check_ui.py --url … --config config.yaml` | Renders every page and reports schemes below the fold, empty media, empty choice tiles, schemes with no control to answer with, answers nothing collects, what the widgets say went wrong, keybinding conflicts and schemes that never appeared. `--phase poststudy` measures a page the walk cannot reach |
 | `study_status.py --url … --task-dir .` | Progress, per-annotator pace, agreement, and what looks wrong on a **running** study |
-| `model_prices.py config.yaml` | Fetches live model prices and puts them beside what Potato's compiled table would charge, before you choose an `ai_budget.cap_usd` |
-| `report_issue.py bug --title …` | Assembles a bug report or a feature request against Potato: version and commit, whether the config passes `--strict`, the data's shape, a duplicate search, secrets redacted. Files nothing without `--submit --confirm` |
+| `model_prices.py config.yaml` | Live model prices beside what Potato would charge, before you choose an `ai_budget.cap_usd` |
+| `report_issue.py bug --title …` | Assembles a bug report or feature request against Potato, secrets redacted. Files nothing without `--submit --confirm` |
 
-Each takes `--help`, and `boot_and_check`, `walk_task`, `check_ui` and
-`study_status` take `--json` when you want to act on the result rather than read
-it.
+Each takes `--help`. `running-a-task.md` has `walk_task.py` in detail and
+`evaluating-the-ui.md` has `check_ui.py`.
 
 ## The loop
 
 ```bash
 potato validate config.yaml --strict               # structure and unknown keys
-potato preview config.yaml                         # what the form declares
+potato preview config.yaml                         # what the form declares, keyboard conflicts
 potato preview config.yaml --screenshot out.png    # render one page, report browser errors
 nohup potato start config.yaml -p 8000 > server.log 2>&1 &    # boot it and read the log
+python <skill-dir>/scripts/walk_task.py --url http://localhost:8000 --config config.yaml --task-dir .
+python <skill-dir>/scripts/check_ui.py --url http://localhost:8000 --config config.yaml --shots ui/
 ```
 
-The first three return promptly. The fourth never returns — background it, poll
+`potato start` never returns: background it, poll
 `curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8000/` for a 200, and
 read `server.log`.
-
-`potato --help` lists these under **other commands**, below the `start` flags.
-Each has its own grammar, so `potato validate --help` and `potato preview --help`
-are where their options are.
-
-### Each step catches a different class of failure
 
 | Step | Catches | Blind to |
 |---|---|---|
@@ -117,28 +81,14 @@ are where their options are.
 | `preview` | What schemes and keybindings the config declares | Whether any of it renders |
 | `preview --screenshot` | Uncaught exceptions, `console.error`, failed requests on **one** page | Everything below 900px, every conditional widget, every other phase |
 | **boot + read the log** | Side-file formats, phase assembly, subsystem initialization | What it looks like |
-| **drive it in a browser** | The actual study | — |
+| **`walk_task.py`** | Whether answers survive navigation and reach `user_state.json` | Whether a person can find the questions |
+| **`check_ui.py`** | Folds, empty widgets, schemes that never rendered | Whether the labels make sense |
 
-Skipping the last two is how a task ships that validates, screenshots clean, and
-loses its training phase, its attention checks and a third of its items.
-
-## Boot it early
-
-The startup log is the real validator. It is the only thing that reports whether
-the parts of the config that `validate` never opens actually worked:
-
-```bash
-grep -E "ERROR|Traceback|Loaded [0-9]+|phase|missing required" server.log
-```
-
-A healthy boot on a task with training and attention checks says
-`Loaded 3 training instances` and `Loaded 2 attention check items`, and says
-nothing about phases. Anything else is a feature that is configured and off.
-
-Boot as soon as the config parses — before the interface is finished, before the
-instructions are written. `running-a-task.md` has the backgrounding recipe, the
-readiness check, the log-line table, and which generated files to delete after an
-edit.
+Skipping the last three is how a task ships that validates, screenshots clean,
+and loses its training phase, its attention checks and a third of its items.
+Boot as soon as the config parses. A healthy boot with training and attention
+checks says `Loaded 3 training instances` and `Loaded 2 attention check items`;
+`running-a-task.md` has the log-line table.
 
 ## Three silent failure modes
 
@@ -146,28 +96,15 @@ edit.
 items file logs one warning, then `Loaded 0 attention check items`, then runs the
 whole study with quality control off. Check the count, not the config.
 
-**`--strict` does not reach everything.** On 2.13.1 it catches four mistakes
-that 2.12.1 validated clean:
-- `key_binding` instead of `key_value` on a radio label fails, with "Did you
-  mean: 'key_value'?".
-- A phase `type:` that does not exist is an error that lists the real types.
-- An `automatic_assignment` block is reported as not read.
-- So is a `surveyflow` block.
-
-A clean `--strict` still means only that none of its checks fired. Boot the
-task and look at it.
+**`--strict` does not reach everything.** A clean `--strict` means only that
+none of its checks fired. Blocks with undocumented sub-keys are not checked
+inside at all (`config-keys-nested.md` lists them). Boot the task and look at it.
 
 **The screenshot is the viewport, not the page.** `--screenshot` writes
-1280×900. On a task with an instructions banner, that is the banner and half the
-item — none of the questions. Advice to "look at the PNG and check the Next
-button is above the fold" cannot be followed with this tool alone. Drive a
-browser and screenshot `full_page=True`.
+1280×900, and a canvas that never loaded looks the same as one that did. Use
+`check_ui.py`, or drive a browser and screenshot `full_page=True`.
 
-## Find out what they already have
-
-A brief plus a data file is the common case, not the only one. Ask four things
-before designing anything, because each has a command behind it and each is
-expensive to discover after the config is written:
+## Before designing: what they already have
 
 | Ask | Because |
 |---|---|
@@ -176,426 +113,150 @@ expensive to discover after the config is written:
 | What has to come out at the end? | 82 export formats. Check the target one **before** anyone annotates |
 | Who runs it after handover, and for how long? | Decides hosting, logins and the allowlist |
 
-```bash
-potato import --list-formats                      # coco, cvat, labelme, labelbox, via, …
-potato transcripts interviews/ -r --dry-run       # whisper, srt, vtt, textgrid, eaf, …
-potato convokit reddit-corpus-small --unit conversation --emit-config
-```
-
-`references/importing-existing-work.md` covers all three, including the one
-decision that matters most: whether imported annotations are **pre-annotations**
-a human corrects, or `--seed-user` work that marks the item done.
-
-## Underspecified briefs
-
-Read `references/asking-the-experimenter.md` before writing the config. Decide it
-yourself when being wrong is cheap; ask when it is expensive, irreversible or not
-yours — the unit of annotation, the annotator budget, consent wording, and
-anything involving identifiable people.
-
-Never wait on an answer. Build with stated assumptions, write the questions into
-`QUESTIONS.md` alongside something that runs, and say which assumption you would
-revisit first.
+`references/importing-existing-work.md` covers importing, including whether
+imported annotations are **pre-annotations** a human corrects or `--seed-user`
+work that marks the item done. For an underspecified brief, read
+`references/asking-the-experimenter.md`: decide it yourself when being wrong is
+cheap, ask when it is expensive or not yours, and never wait on an answer —
+build with stated assumptions and write the questions into `QUESTIONS.md`.
 
 ## Look for the feature before you build one
 
-Potato has more built in than a config reference makes obvious. The expensive
-mistake is not an invented type name — validation catches that. It is
-hand-assembling something Potato already does.
-
-`references/modes-and-subsystems.md` is the routing table from what a researcher
-said to the block that does it: QDA and codebooks, solo mode, rooms,
-adjudication, review workflow, sessions, pocket, active learning, judges,
-crowdsourcing, publishing, telemetry. Check it before writing a scheme that
-sounds like a workaround.
-
-It opens with **the seven clusters** — material, the answer, unit, people, trust,
-model help, output — which is the same map the interview offers as a menu. Run it
-against the brief as a checklist: the clusters a brief never mentions are where a
-researcher is most likely to be missing something they would want. Raise at most
-two of them, and only where they matter; the rest goes in `QUESTIONS.md`.
-
-The cluster researchers miss most reliably is **the answer**. They ask for
-`radio` and `likert` and stop, and `soft_label`, `range_slider`,
-`semantic_differential`, `constant_sum` and `confidence` never get reached for.
+The expensive mistake is not an invented type name — validation catches that.
+It is hand-assembling something Potato already does.
+`references/modes-and-subsystems.md` routes what a researcher said to the block
+that does it: QDA and codebooks, solo mode, rooms, adjudication, review workflow,
+sessions, active learning, judges, crowdsourcing, publishing. It opens with the
+seven clusters (material, the answer, unit, people, trust, model help, output);
+run them against the brief and raise at most two the brief never mentions. The
+cluster researchers miss most is **the answer**: `soft_label`, `range_slider`,
+`semantic_differential`, `constant_sum` and `confidence` rarely get reached for.
 
 ## Designing it
 
-`references/designing-a-task.md` covers the seven decisions behind every task:
-the unit, the questions, the response format, annotators per item, item order,
-quality control, and the phases either side.
+`references/designing-a-task.md` covers the seven decisions: the unit, the
+questions, the response format, annotators per item, item order, quality
+control, and the phases either side. Two that are expensive to discover late:
 
-**The routing table covers the common asks and stops.** Eleven types are named
-nowhere but the generated reference, so they never get reached for: `multirate`
-(ten ratings on one scale, not ten `likert` schemes), `hierarchical_multiselect`
-(a taxonomy, collapsed, with search), `select`, `soft_label` (a distribution
-rather than a forced choice), `range_slider`, `semantic_differential`,
-`conjoint`, `card_sort`, `extractive_qa`, `multi_document_event`, `code_review`.
-Each has a working example and a row in `designing-a-task.md`.
-
-Two that are easy to get wrong and expensive to discover late:
-
-- **The response format decides the agreement metric.** Potato picks it from the
-  schema kind. A 1–5 rating stored as a `radio` is scored as unordered, so
-  "1 vs 2" and "1 vs 5" count the same. That is a measurement error, not a
-  cosmetic one. Table in `references/assignment-and-agreement.md`.
+- **The response format decides the agreement metric.** A 1–5 rating stored as a
+  `radio` is scored as unordered, so "1 vs 2" and "1 vs 5" count the same.
+  `references/assignment-and-agreement.md` has the table.
 - **`num_annotators_per_item` sets the target, `max_annotations_per_user` sets
-  what one person actually sees.** Left unset the cap is the item count, so
-  everyone is offered the whole corpus. Set it below that and an annotator who
-  reaches the cap is shown the ordinary completion page, which tells them they
-  finished the task rather than that they hit a quota.
-  `automatic_assignment.instance_per_annotator` looks like the key for this and
-  is not read at all. From 2.13.1 `--strict` says so and names
-  `max_annotations_per_user`. `per_annotator_quota` is real and overrides
-  `max_annotations_per_user`.
+  what one person actually sees.** Left unset the cap is the item count.
+  `per_annotator_quota` is real and overrides it;
+  `automatic_assignment.instance_per_annotator` is not read at all.
 
-## The design record and the cost
-
-Two files next to the config, neither of which the config can hold:
-
-- **`DESIGN.md`** — the unit of annotation and why, why each response format,
-  annotators per item, what quality control is for, and a separate, explicit
-  list of the choices you assumed because the brief did not say. That last paragraph is
-  what makes the document worth opening.
-- **`QUESTIONS.md`** — what you could not decide at all. Never wait on an
-  answer; ship something that runs alongside the question.
-
-```bash
-python <skill-dir>/scripts/estimate_effort.py config.yaml --rate 15
-```
-
-reports how many annotators the design needs, how long each is working, total
-hours and a cost. Run it before the instructions get written — it is the cheapest
-place to catch a design nobody can afford.
-
-If the task also calls a model, the other half of the bill is per token, and
-Potato prices it from a table compiled into the package that matches on the
-longest substring of the model name. A model the table does not list is priced
-from whatever shorter row its name happens to contain, and `ai_budget.cap_usd`
-then refuses or permits work on that number. Potato logs a warning when that
-happens, but the projection it warns about is still the one the cap uses. A
-model no row contains, on an endpoint Potato does not count as self-hosted, is
-refused outright under a cap from 2.16.0, and that includes an OpenAI-compatible
-endpoint pointed at a lab GPU server: give it `[0, 0]` in `ai_budget.prices`.
-
-```bash
-python <skill-dir>/scripts/model_prices.py config.yaml
-```
-
-fetches current prices when you run it, puts them next to what Potato would
-charge, and names the row the charge came from. Where they disagree, set the
-right figure in `ai_budget.prices` rather than editing Potato. Do this rather
-than writing a rate into `DESIGN.md`: a price copied into a document is wrong at
-the next repricing and goes on reading as though somebody had checked it.
-
-`references/recording-decisions.md` has the `DESIGN.md` template and what moves
-the estimate.
+Write `DESIGN.md` (the unit and why, each response format, annotators per item,
+and an explicit list of what you assumed) and `QUESTIONS.md` next to the config;
+`references/recording-decisions.md` has the template. Run
+`estimate_effort.py` before the instructions are written. If the task calls a
+model, run `model_prices.py` before setting `ai_budget.cap_usd`: from 2.16.0 the
+cap refuses a model Potato has no price for, including an OpenAI-compatible
+endpoint on a lab GPU server, until `ai_budget.prices` gives it a row (`[0, 0]`
+for a server you run). `references/model-assistance.md` has the table.
 
 ## Start from a published design
 
-Before writing a scheme from a field list, look for one somebody already ran:
-
 ```bash
 python <skill-dir>/scripts/find_design.py --query "stance" --with-instructions
-python <skill-dir>/scripts/find_design.py --show text/argumentation-stance/argument-quality
 ```
 
 The Potato Showcase is 608 annotation task designs, most built from a published
 paper, with real label sets and real question wording — and **442 of them carry
-written instructions**. Two have a `phases` block (a training gate in
-`spacewalk-18-step-labeling`, a content-warning page in
-`hateday-tweet-hate-speech`) and none has a consent page or a post-study
-survey, so take the questions from there and the study around them from
+written instructions**. Two have a `phases` block and none has a consent page,
+so take the questions from there and the study around them from
 `worked-example.md`. `references/finding-a-design.md` covers what to change
 before reusing one.
 
+`references/worked-example.md` is a complete study skeleton — consent,
+instructions, a practice round, attention checks, annotation and a closing
+survey — that validates under `--strict` and boots clean.
+Potato also ships 273 example projects, all checked in CI:
+
+```python
+from potato.server_utils.examples_manifest import search_examples
+search_examples(annotation_type="span", display_type="image")
+```
+
 ## Writing the instructions
 
-The config has a validator behind it. The text an annotator reads does not, and
-it is where most of the disagreement in a finished dataset comes from.
-
-`references/writing-guidelines.md` covers the four surfaces annotator-facing
-text can live on (the `instructions` phase, the `annotation_instructions`
-banner, `annotation_codebook_url`, and the per-scheme `description`), what a
-label definition has to contain to settle an argument, tie-break rules, worked
-examples including the borderline ones, and iterating the guidelines from the
-pilot's disagreements. `examples/advanced/long-guidelines/` is a working model
-of all of it.
-
-Two things to get right without reading further:
-
-- **The banner is not the codebook.** `annotation_instructions` sits on every
-  page, expanded by default. A long one pushes the questions below the fold on
-  every item of the study. Definitions go on the instructions phase.
-- **Label definitions are usually the researcher's, not yours.** Ask for their
-  codebook or the paper the scheme comes from before writing any. If they have
-  none, draft them, mark them as drafts, and say plainly that these are the
-  sentences that decide what the dataset means.
+`references/writing-guidelines.md` covers where annotator-facing text lives,
+label definitions that settle an argument, tie-break rules and borderline
+examples. The `annotation_instructions` banner is not the codebook: it sits on
+every page, so a long one pushes the questions below the fold. Label
+definitions are usually the researcher's; if you draft them, mark them as drafts.
 
 ## Building the interface
 
 `references/building-the-ui.md` covers `instance_display`, the 32 display types,
-`span_target`, keyboard shortcuts, `display_logic`, and the **form layout** —
-`layout.grid` puts short questions side by side, `layout.groups` gives them
-collapsible headings, and a per-scheme `layout` says how many columns each one
-takes. Without a `layout` block every scheme stacks full-width in config order,
-which is how a twelve-question task becomes twelve screens. The same file has
-what to reach for, in order, when a page is too long.
-
-`references/evaluating-the-ui.md` covers what to do with the rendered page. Read
-it before the first screenshot.
-
-`references/visual-design.md` is for going past the stock page. It opens with a
-stylesheet-only starter for `base_css` (item at reading width, sticky answer
-panel, 44px option rows, token colours for both themes) and a gallery of blocks
-to add to it: required cue and error state, slimmer instructions banner,
-metadata tags, span highlights, dialogue as chat turns, long-document title, image
-framing, a "Saved" pill. None needs `task_layout`. Below that it covers replacing
-the form markup with `task_layout` so that answers still save, the design and
-accessibility rules for a screen an annotator sees hundreds of times, and a
-worked example. Tests boot the starter, every gallery block and the example.
-Read it before touching `base_css` or `task_layout`.
-
-Without `instance_display`, Potato renders `text_key` as plain text — right for
-text classification, wrong for an image, a PDF, a dialogue or an agent trace.
-
-`references/data-and-access.md` covers the other end: data files and formats,
-`item_properties`, `media_directory` for local images and audio, remote and
-polled sources, where output lands, and who is allowed to log in.
+`span_target`, keyboard shortcuts, `display_logic`, required questions, "Nothing
+to mark here", and the **form layout** — without a `layout` block every scheme
+stacks full-width, which is how a twelve-question task becomes twelve screens.
+Without `instance_display`, Potato renders `text_key` as plain text — wrong for
+an image, a PDF, a dialogue or a trace. `references/evaluating-the-ui.md` covers
+what to do with the rendered page; `references/visual-design.md` covers
+`base_css` and `task_layout`. `references/data-and-access.md` covers data files,
+`media_directory`, remote sources, output files and who can log in.
 
 ## Anything that is not text
 
-`references/modalities.md` routes a medium to its display type, its scheme type
-and its quirks: images and CV, video, audio and speech, dialogue and podcasts,
-point clouds, robot episodes. `references/agent-traces.md` covers the agent
-family — about twenty evaluation schemes, eight trace displays and sixty
-examples.
-
-Three facts that decide whether a non-text task works at all:
+`references/modalities.md` routes a medium to its display, its scheme and its
+quirks: images, video, audio, dialogue, point clouds, medical volumes (CT and
+MRI, DICOM, agreement in millimetres, `potato deid`), clinical signals, maps.
+`references/agent-traces.md` covers the agent-evaluation family.
 
 - **Every family has its own key for "where is my data".** `source_field` on
-  image, video, audio and 3D schemes; `video_key` on `temporal_grounding`;
-  `audio_key` on `speech_transcript`; `steps_key` on the whole agent family;
-  `image_key` on `table_grid`. The wrong one gives an empty widget, a clean
+  image, video, audio and 3D schemes; `video_key`, `audio_key`, `steps_key`,
+  `image_key` elsewhere. The wrong one gives an empty widget, a clean
   `--strict`, and a silent log.
 - **A geometry scheme does not fetch its own media.** The canvas takes its
-  bitmap from the `<img>` that `instance_display` renders, so a config without
-  the display field comes up blank.
-- **`--screenshot` cannot verify any of this.** A canvas that never loaded and
-  one that loaded look identical in a PNG. Boot it, draw one box, and read
+  bitmap from the `<img>` that `instance_display` renders.
+- **A screenshot cannot verify any of this.** Boot it, draw one shape, and read
   `user_state.json`.
 
-## The pages either side of annotation
+## Phases, experiments, quality control
 
-`references/phases-and-pages.md`. Consent, instructions, training and post-study
-surveys are the half of a study that `validate` barely sees: `phases` and
-`surveyflow` have no documented sub-keys, and inside `phases` only the page
-rules and orderings are checked.
-
-There are exactly six phase types (`consent`, `instructions`,
-`training`, `annotation`, `poststudy`, `prestudy`), and a page can also be
-`type: jspsych`, which runs a jsPsych timeline in a prestudy or poststudy slot.
-Every other non-annotation page needs a `file:` pointing at a JSONL of
-annotation schemes, one per line; prose goes in a `pure_display` scheme; and a
+`references/phases-and-pages.md`: there are six phase types (`consent`,
+`instructions`, `training`, `annotation`, `poststudy`, `prestudy`), plus
+`type: jspsych`; every non-annotation page needs a `file:` of schemes, and a
 phase named in `order` but not defined is skipped with a warning.
+`references/experiments.md`: conditions, screen-outs, page order, timed trials.
 
-## Experiments
-
-`references/experiments.md`. Between-subjects `conditions`, a screener that ends
-the study (`exit_when`), pages only some participants see (`show_when`),
-counterbalanced pages, shuffled questionnaire items, timed trials on Potato's
-own items, jsPsych tasks inside a Potato study, and `cloze`. A page rule reads
-survey answers and `condition.<factor>`, never per-item annotations, and the
-server refuses to start on a rule naming a question no earlier page asks.
-Screen-outs are in `participants.csv`, not marked in `annotations.csv`.
-
-## Quality control
-
-`references/quality-control.md` has the file formats for training, attention
-checks and gold standards, none of which are documented anywhere else:
+`references/quality-control.md` has the side-file formats for training,
+attention checks and gold standards, which are documented nowhere else, and
+adjudication. Training scores first attempts only from 2.16.0, and an
+adjudicator's account has to be issued by an admin.
 
 - training data: an **object** with `training_instances`; each needs `id`,
   `text`, `correct_answers`
 - attention items: an array; each needs `id`, `expected_answer`
 - gold items: an array; each needs `gold_label`
 
-## Start from something that runs
-
-`references/worked-example.md` is a complete study skeleton — consent,
-instructions, a practice round with model answers, attention checks, the
-annotation itself and a closing survey — with every side-file format filled in.
-It validates under `--strict` and boots clean. Copy it and replace the labels
-and prose.
-
-Potato also ships 273 example projects, all checked in CI:
-
-```python
-from potato.server_utils.examples_manifest import search_examples
-search_examples(annotation_type="span", display_type="image")
-search_examples(config_key="gold_standards")
-search_examples(query="dialogue")
-```
-
-They are the better starting point for one unusual scheme or display type. They
-are single-purpose demos, so none of them shows a whole workflow.
-
-## Picking an annotation type
+## Picking an annotation type and keys
 
 There are 86. `references/annotation-types.md` has all of them with fields and a
-worked example lifted from a config that really runs.
-
-```python
-from potato.server_utils.schema_examples import example_scheme_for
-example_scheme_for("bws")
-```
-
-Never invent a type name. `sentiment`, `classification` and `qa` are not types.
-
-## Config keys
+worked example. Never invent a type name: `sentiment`, `classification` and
+`qa` are not types.
 
 `references/config-keys.md` lists the 199 documented **top-level** keys.
 `references/config-keys-nested.md` lists the 1800 documented **sub-keys** — the
-level where features are actually configured, and the level the generated pack
-drops. It also lists the 24 blocks whose sub-keys `--strict` does not check at
-all, where a typo is silent.
+level where features are actually configured. It also
+lists the 24 blocks whose sub-keys `--strict` does not check at all, where a
+typo is silent. `references/interrogating-potato.md` has how to recover an undocumented block's
+keys from the validator and the boot log.
 
-```python
-from potato.server_utils.config_key_docs import get_key_doc
-get_key_doc("attention_checks.frequency")
-```
+## Models, agents and MCP
 
-## Interrogating the software
-
-Roughly forty config blocks take an object and document nothing about its
-contents, including `training`, `phases`, `surveyflow`, `quality_control` and
-`adjudication`. Guessing key names one at a time is slow, and a wrong guess is
-usually silent.
-
-`references/interrogating-potato.md` has the four methods that recovered every
-undocumented format in this pack: batch candidate keys through `--strict` and
-read what it rejects, provoke type errors to learn the shape, delta-debug a side
-file against the boot log, and provoke the errors that enumerate valid values.
-It also has the one trap — an *ignored* key proves nothing, because validation
-stops two levels down.
-
-## Checking it
-
-**Look at the PNG.** A clean exit means nothing threw, not that the interface is
-usable — and `preview --phase consent --screenshot` **exits 1 on a task that is
-completely fine**, because Potato's phase pages log four harmless 404s that get
-counted as errors. Judge the PNG and the error list, not `$?`. The list is in
-`troubleshooting.md`; `scripts/walk_task.py` filters it for you. The preview CLI
-also refuses `--phase prestudy`, which the server supports.
-
-**`preview` is the only thing that reports keyboard conflicts.** Two schemes both
-declaring `key_value: '1'` validate clean, boot silently, and on the live page
-only the first scheme's shortcut works — the second is dead with no warning
-anywhere. Take `KEYBINDING CONFLICTS` seriously and confirm by pressing the key
-on a running page. Details in `building-the-ui.md`.
-
-`validate` also passes a config full of invented phase types that the server
-drops at boot, which is what `boot_and_check.py` is for.
-
-## Then drive it
-
-```bash
-python <skill-dir>/scripts/walk_task.py \
-    --url http://localhost:8000 --config config.yaml --task-dir .
-```
-
-It registers a fresh annotator, answers every page, walks to the end, goes back
-to an earlier item, and reads `annotation_output/<user>/user_state.json` to check
-the server kept what the page showed. Pass `--config` on a task with a practice
-round: training grades the answer, so without the model answers the walk loops on
-the first question whose right answer is not the first option.
-
-Four things it is checking, each of which has shipped broken:
-
-1. A conditional scheme appears once its gate is answered. A hidden input still
-   has a bounding box, so visibility has to be judged on the ancestor chain.
-2. Answers survive **navigating away and back**. Never test this with a refresh:
-   browsers restore form state themselves, so the check passes when the server
-   stored nothing.
-3. The workflow reaches its own last page.
-4. The answers are in `user_state.json`, not just on the screen.
-
-Left alone it answers generically — first option for everything — so it proves
-the machinery works, not that the labels make sense. Two flags go further.
-
-**`--grade`** answers the gold and attention items from the files the config
-names and reports the verdict Potato recorded for each, read out of
-`annotation_output/quality_control_results.json` rather than recomputed. It
-needs `--config` and `--task-dir`, and it keeps three outcomes apart, because
-they send you to three different places:
-
-- **graded wrong** — the answer never reached the grader, or the labels in the
-  side file are not the labels in `annotation_schemes`
-- **too fast** — `attention_checks.min_response_time` refused the answer for
-  arriving quickly, whatever it said. That is the walker's speed, not a fault
-  in the item
-- **never served** — the walk did not meet the item at all. Checks are injected
-  on a frequency, so a short walk can finish having seen none, and an empty
-  results file otherwise reads exactly like a study running with quality
-  control switched off
-
-**`--answers file.json`** takes `{instance id: {scheme: label}}` and annotates
-with those. This is the half a script cannot do for itself: read the items and
-the guidelines, decide the labels yourself, and the walk types them in. A label
-set nothing fits and an instruction that contradicts the labels are both
-invisible to a first-option pass and obvious to this one.
-
-Spans, a drag-and-drop sort and a canvas region it still cannot drive; it names
-the schemes it left holding nothing when it stops. For those,
-`references/running-a-task.md` has the selectors, the span-drag recipe including
-the scroll offset that stops the drag landing on the navbar, and a driver to
-adapt.
-
-## Then check the interface itself
-
-`walk_task.py` proves the answers reach the server. It says nothing about whether
-a person can find the questions.
-
-```bash
-python <skill-dir>/scripts/check_ui.py \
-    --url http://localhost:8000 --config config.yaml --shots ui/
-```
-
-It measures each page in the live layout rather than judging a PNG, and reports
-what `validate` and `--screenshot` both miss:
-
-- **Which schemes and which button are below the fold**, with pixel positions, at
-  the same 1280×900 the screenshot uses. It is the check the screenshot section
-  above says you cannot make with `--screenshot` alone.
-- **How many screens tall each page is.** Over about two and a half, reach for
-  `instance_display.layout` before the study starts, not after.
-- **Schemes declared and never detected** on the annotation page — a scheme that
-  did not render, or a `display_logic` gate the initial state never satisfies.
-- **Image, canvas, video and audio widgets that came up empty**, which is the one
-  failure a screenshot genuinely cannot distinguish from success.
-- **Keyboard shortcuts claimed by two labels.** Only the first works and nothing
-  warns you.
-
-A config with a duplicate `key_value` and ten questions on one page passes
-`potato validate --strict` with `OK — no issues found`.
-
-The walk starts at the landing page and goes forward, so on a real corpus all
-twelve steps are annotation pages and a `poststudy` survey is hundreds of items
-out of reach. Measure that page on its own:
-
-```bash
-python <skill-dir>/scripts/check_ui.py \
-    --config config.yaml --phase poststudy --phase consent
-```
-
-That boots a throwaway debug server per phase and lands directly on the phase
-route. It takes `consent`, `instructions`, `training`, `annotation` and
-`poststudy` — not `prestudy`, which the preview route table does not carry and
-which the ordinary walk reaches anyway because it comes first.
+`references/model-assistance.md` covers `ai_support` against a self-hosted LLM
+and the spend cap; `references/labeling-engine.md` covers models labelling with
+people certifying a sample. `references/mcp.md` covers `potato mcp`: the
+authoring server, a running study's tools at `/mcp`, and tokens. An agent
+records annotations only as a declared machine annotator
+(`machine_annotators.annotators`, a token issued with `--machine-id`). A panel
+of models can also answer from a `predictions_file` read at boot, beside people
+in adjudication; `references/quality-control.md` has that.
 
 ## Leaving it running
-
-If the point is a server a researcher can open (see `deploying.md` if it needs to
-outlive your session or reach anyone else):
 
 ```bash
 pkill -f "potato start config.yaml -p 8000"        # wipe with it stopped
@@ -604,64 +265,30 @@ python <skill-dir>/scripts/handover.py config.yaml \
 ```
 
 `handover.py` removes the accounts you created while checking — they are real
-annotators holding real assignments, and their answers count toward agreement —
-and writes `RUNNING.md` with the URL, how to start and stop it, where the admin
-key lives and where the data is. Run it with the server **stopped**: item and
-user state are already in memory, so a wipe while it runs resets nothing and the
-next annotator to arrive gets the completion page.
+annotators, and their answers count toward agreement — and writes `RUNNING.md`.
+Run it with the server **stopped**. Set
+`authentication.user_config_path: user_config.json` on anything an annotator
+will come back to: the default auth backend is in-memory, so accounts are lost
+on restart while annotations stay on disk.
 
 ## Watching a live study
 
 ```bash
-python <skill-dir>/scripts/study_status.py \
-    --url http://localhost:8000 --task-dir .
-```
-
-Progress, per-annotator counts and pace, agreement per scheme, attention-check
-failures, stale assignments, and anything that looks wrong. It exits non-zero
-when it found a problem.
-
-The admin surfaces it reads are not linked from the annotation page and are not
-open:
-
-```bash
-curl -s -o /dev/null localhost:8000/admin    # the key file appears on first admin request
+python <skill-dir>/scripts/study_status.py --url http://localhost:8000 --task-dir .
 curl -H "X-API-Key: $(cat admin_api_key.txt)" localhost:8000/admin/iaa
 ```
 
-`/admin` itself serves HTML without a key. Every admin **JSON API** returns
-`403 {"error":"Admin access required"}` without one, which reads like a broken
-build if you do not know the key exists. `admin_api_key.txt` is written the
-first time an admin route is requested — not at boot, so it is missing if you
-look straight after starting the server.
+Every admin JSON API returns `403 {"error":"Admin access required"}` without the
+key, and `admin_api_key.txt` is written the first time an admin route is
+requested, not at boot. `references/after-annotators-start.md` maps each
+question a researcher asks to the route that answers it.
 
-`references/after-annotators-start.md` maps each question a researcher asks to
-the route that answers it, and covers reclaiming abandoned assignments,
-resetting a login, and adjusting one person's quota.
-
-## Changing a task after annotators start
-
-Adding items, editing prose and adding annotators are all safe. Editing
-`annotation_schemes` is not, and nothing errors:
-
-- **Adding a question** collects nothing from anyone who already finished.
-  Completion is tracked per item, never per question, so an annotated item is
-  never offered again.
-- **Renaming one** makes the old answers invisible to every report. The overview
-  reads 100% complete, agreement reports zero items for each configured scheme,
-  and the CSV export carries columns named after the scheme that is gone,
-  because exports are driven by what was stored rather than by the config.
-
-The boot log is the only place this surfaces: `Saved annotations name N
-scheme(s) that annotation_schemes no longer defines`. Read it after any scheme
-edit on a task with data in it. `after-annotators-start.md` has what to do
-instead.
-
-**Accounts do not survive a restart by default.** The default auth backend is
-in-memory, so registrations are lost when the server stops while the annotations
-stay safe on disk. Set `authentication.user_config_path: user_config.json` on
-anything an annotator will come back to — it matters most on `render` and
-`huggingface`, which restart containers on their own.
+**Editing `annotation_schemes` after annotators start is not safe, and nothing
+errors.** An added question collects nothing from anyone who finished an item;
+a renamed one makes the old answers invisible to every report. The boot log is
+the only place this surfaces (`Saved annotations name N scheme(s) that
+annotation_schemes no longer defines`). Adding items, editing prose and adding
+annotators are safe.
 
 ## Getting the data out
 
@@ -669,65 +296,31 @@ There is one storage format — `annotation_output/<user>/user_state.json` — a
 82 export formats. `output_annotation_format` is deprecated: the loader
 reads it as `export_annotation_format` and warns. Write the live key.
 
-```yaml
-export_annotation_format: [csv]     # on a timer, into annotation_output/exports/csv/
-```
-
 ```bash
-curl -H "X-API-Key: $K" -H "Content-Type: application/json" \
-     -X POST -d '{"format":"coco"}' localhost:8000/admin/api/export
+python -m potato.export -c config.yaml -f coco -o ./export/
 ```
 
-`references/getting-the-data-out.md` routes a downstream use to its format —
-`conll_2003` for NER, `coco`/`yolo` for detection, `parquet` for analysis at
-scale, `textgrid`/`eaf` for phonetics, `keystrokes` for writing process. Ask
-which one they need **before** the annotating starts; a task designed without a
-target format can produce answers that do not survive the conversion.
-
-Two traps: the admin export route writes to the **server's** disk and hands back
-paths rather than a download, and a misspelled `export_annotation_format`
-validates clean, boots clean, and only warns at runtime after the first save.
+`references/getting-the-data-out.md` routes a downstream use to its format. Ask
+which one they need **before** the annotating starts. A misspelled
+`export_annotation_format` validates clean and only warns after the first save.
 
 ## Deploying it
 
-`potato deploy` and `potato share` are in the same **other commands** list.
-
 ```bash
 potato share config.yaml                                # temporary public HTTPS URL
-potato deploy providers --verify                        # 15 targets; which credentials work
-potato deploy check config.yaml --provider aws          # preflight; changes nothing
 potato deploy up    config.yaml --provider aws --dry-run  # the plan and the monthly cost
-potato deploy up    config.yaml --provider aws          # provision
 potato deploy pull  config.yaml --dest ./collected      # get the annotations back
 ```
 
-`references/deploying.md` covers the fifteen targets and how to choose between
-them, credentials, backup and restore, deploy buttons, what the bundle ships (the
-whole task directory, minus `annotation_output/`), and the preflight — which is
-the part worth learning, because it names what the deployment exposes and blocks
-on `debug: true`.
-
-Run `--dry-run` before any `potato deploy up` that costs money, and show the
-researcher its cost line and its warnings. A plan the real deploy would refuse
-ends in `REFUSED:` and exits 2.
-
-Three that decide whether a deployment is safe to hand over:
-
-- **Some hosts wipe their disk.** On `heroku`, `render` (free), `huggingface`
-  and `aws-ecs`, annotations survive a restart only through `--backup hf` or
-  `--backup s3`, which restores into the empty server at boot. `heroku` and
-  `aws-ecs` refuse to deploy without one; `heroku` also accepts `--demo` for a
-  disposable run. `render` and `railway` need `--backup` on every deploy, since
-  it is how the project reaches the container.
-- **`user_config.allow_all_users` defaults to true**, so anyone with the URL can
-  register. Set an allowlist before exposing anything.
-- **Pull before you destroy.** `destroy` refuses without a prior successful pull
-  unless forced, and that guard is the only thing between a finished study and an
-  empty directory.
+`references/deploying.md` covers the fifteen targets, credentials, backups and
+the preflight. Run `--dry-run` before any deploy that costs money. Some hosts
+wipe their disk (`heroku`, free `render`, `huggingface`, `aws-ecs`) and need
+`--backup`; `user_config.allow_all_users` defaults to true, so set an allowlist
+before exposing anything; and pull before you destroy.
 
 ## Things that go wrong
 
-`references/troubleshooting.md` is the full table. The ones worth memorizing:
+`references/troubleshooting.md` is the full table.
 
 | Symptom | Cause |
 |---|---|
@@ -735,41 +328,13 @@ Three that decide whether a deployment is safe to hand over:
 | A feature does nothing, config is right | Typo'd key in a block `--strict` does not check |
 | A phase never appears | Named in `order`, never defined; or invalid `type:` |
 | `Loaded 0 <anything>` | Side file is missing a required field |
-| `ConfigSecurityError: Path … outside the project directory` | Wrong working directory, or a path escaping `task_dir` |
 | A scheme is missing from the screenshot | Behind `display_logic`; the initial render does not satisfy it |
 | The item shows a file path, not an image | No `instance_display` |
-| Both top-level and phase-level schemes | Phase-level schemes *replace* the top-level list; you cannot have both |
-| `400 Required annotation(s) not completed` | A required span scheme; the client cannot check it, so the only feedback is a corner toast |
-| Annotations look wrong after a restart | Something hand-edited `output_annotation_dir`. Never do that |
-| A codebook holds labels you already changed | The first run seeds `project.sqlite`. `potato codebook config.yaml` re-syncs |
+| Both top-level and phase-level schemes | Phase-level schemes *replace* the top-level list |
 
-## Reporting a bug or asking for a feature
-
-Three things look the same from a chair: a config mistake, a bug, and something
-Potato was never built to do. Sort them before offering to file anything.
-
-- `--strict` fails, or the log says `Loaded 0 <something>` → a config mistake.
-  `troubleshooting.md`.
-- Potato does something other than what it documents → a bug.
-- Potato does exactly what it documents and that is not enough → a feature
-  request, once you have named the closest existing type or key and said why it
-  does not fit. It exists more often than people expect.
-
-For the last two, offer to file it. `references/reporting-upstream.md` has the
-checks and what a report needs; the helper assembles it:
-
-```bash
-python <skill-dir>/scripts/report_issue.py bug \
-    --title "Waveform never generates for media_directory audio" \
-    --observed "..." --expected "..." --repro "..." \
-    --config config.yaml --log server.log
-```
-
-It prints the report and a prefilled GitHub URL, redacts API keys, credentials,
-email addresses and home directories first, and says what it took out. **Show
-the body to whoever owns the study and get an answer before filing.** Filing is
-public and cannot be withdrawn, so `--submit` needs `--confirm` as well, and it
-refuses a body still holding a placeholder.
+A config mistake, a bug and a missing feature look the same from a chair.
+`references/reporting-upstream.md` sorts them, and `report_issue.py` assembles a
+report. Show it to whoever owns the study before filing: filing is public.
 
 ## Reference map
 
@@ -783,110 +348,28 @@ refuses a body still holding a placeholder.
 | `writing-guidelines.md` | Label definitions, tie-break rules, the codebook an annotator reads |
 | `recording-decisions.md` | `DESIGN.md`, `QUESTIONS.md`, and estimating effort |
 | `annotation-types.md` | All 86 types with worked examples *(generated)* |
-| `building-the-ui.md` | `instance_display`, display types, spans, shortcuts, `display_logic` |
-| `modalities.md` | Images, video, audio, dialogue, 3D, listening tests, spectrograms, maps, protein structures, genome loci, glossing, ego networks — display, scheme and quirks |
-| `agent-traces.md` | Trace displays, the agent-evaluation schemes, world-model rollouts |
-| `evaluating-the-ui.md` | What to look at in a render, and when to stop |
+| `building-the-ui.md` | `instance_display`, display types, spans, shortcuts, `display_logic`, required questions |
+| `modalities.md` | Images, video, audio, dialogue, 3D, medical volumes, clinical signals, listening tests, spectrograms, maps, protein structures, genome loci, glossing, ego networks — display, scheme and quirks |
+| `agent-traces.md` | Trace displays, the agent-evaluation schemes, world-model rollouts, live agents |
+| `evaluating-the-ui.md` | What to look at in a render, when to stop, and `check_ui.py` |
 | `visual-design.md` | A stylesheet-only starter and gallery for `base_css`, custom form markup, design and accessibility rules for annotation screens, a worked example, a polish checklist |
 | `interviewing.md` | The multiple-choice question bank, for when the skill is invoked with no brief |
 | `phases-and-pages.md` | Consent, instructions, training, surveys, page files |
 | `experiments.md` | Conditions, screen-outs, page and question order, timed trials, self-paced reading, jsPsych, headphone checks, external tasks, cloze, LexTALE, list experiments, incentivized elicitation and bonus payment |
-| `quality-control.md` | Training, attention checks, gold standards, adjudication, side-file formats |
+| `quality-control.md` | Training, attention checks, gold standards, adjudication, model rater panels, side-file formats |
 | `assignment-and-agreement.md` | Quotas, ordering, and which metric each schema kind gets |
 | `modes-and-subsystems.md` | The rest of Potato, routed from what the researcher said |
 | `qualitative-coding.md` | QDA once coding has started: coded segments, auto-coding, word counts, agreement per code, QDPX to and from NVivo, ATLAS.ti and MAXQDA |
-| `model-assistance.md` | `ai_support` against a self-hosted LLM: where the keys go, which `endpoint_type` works; training a model on the annotations |
+| `model-assistance.md` | `ai_support` against a self-hosted LLM, the spend cap and prices, training a model on the annotations |
 | `labeling-engine.md` | Models label, people label a blind sample, contracts decide what is accepted (2.11) |
+| `mcp.md` | `potato mcp`: the authoring tools, a running study's tools, tokens, machine annotators |
 | `interrogating-potato.md` | Recovering an undocumented block from the validator and the boot log |
-| `data-and-access.md` | Where items come from, output files, login, serving |
+| `data-and-access.md` | Where items come from, output files, login, serving, media access |
 | `getting-the-data-out.md` | The 82 export formats, what the CSV holds, phase data |
 | `after-annotators-start.md` | Monitoring a live study, what is safe to change, fixing things |
 | `config-keys.md` | 199 top-level keys *(generated)* |
 | `config-keys-nested.md` | 1800 sub-keys, plus what is undocumented and what is unvalidated |
-| `running-a-task.md` | Backgrounding, logs, browser driving, handover |
+| `running-a-task.md` | Backgrounding, logs, browser driving, `walk_task.py`, handover |
 | `deploying.md` | Sharing, choosing a host, credentials, backups, the preflight, bundles, deploy buttons, SAML and Hugging Face sign-in, offline hosts, pulling data back |
 | `troubleshooting.md` | Symptom → cause → fix |
 | `reporting-upstream.md` | Telling a config mistake from a bug from a gap, and filing the last two |
-
-## MCP
-
-`potato mcp` is two servers. `potato --help` lists both under **other
-commands**, after the long `start` flag list. Every tool, on every transport,
-is named `potato__<method>`. Both need the `mcp` extra,
-`pip install 'potato-annotation[mcp]'`, which installs `mcp>=2.3` and only on
-Python 3.10 or later; Potato itself still installs on 3.9.
-
-**Authoring.** `potato mcp serve --root .` speaks MCP over stdio and answers out
-of the same registries this pack is generated from:
-`potato__list_annotation_types`, `potato__describe_annotation_type`,
-`potato__list_display_types`, `potato__describe_display_type`,
-`potato__list_config_keys`, `potato__describe_config_key`,
-`potato__get_config_schema`, `potato__list_examples`, `potato__get_example`,
-`potato__list_plugins`, `potato__validate_config`, `potato__validate_data`,
-`potato__preview_config`, `potato__render_task_screenshot`.
-`potato__list_plugins` names the installed plugins; a plugin's types load only
-when the config lists it under `plugins`. Prefer these tools over reading the
-references when the server is connected — `potato__describe_annotation_type`
-returns the required and optional fields for one type, which is the question
-the references are usually opened to answer. `potato__validate_data` checks a
-config's data files against its `item_properties`.
-`potato__render_task_screenshot` hands back the rendered page as an image with
-browser errors attached; it is still one page, and still the viewport, and it
-takes `phase` and `instance_id` to pick which. `potato__get_example` takes
-the `name` that `potato__list_examples` returns,
-`examples/classification/likert`; `classification/likert` and the bare
-`likert` work too while only one example has that directory name.
-
-```bash
-potato mcp config --root .       # prints the client config block to save
-potato mcp tools                 # the tool list, without starting anything
-```
-
-**A running task.** A study whose config carries an `mcp` block serves its
-tools at `/mcp` (Streamable HTTP, POST only), and
-`potato mcp connect --url http://host:port --token …` bridges the same tools to
-a stdio client together with the authoring ones. An agent needs a token:
-
-```bash
-potato mcp issue-token --config config.yaml --name some-agent --role admin
-```
-
-`--tools` narrows a token to some of the config's tools and `--expires` (`30d`)
-gives it an end date. Potato has 29 study tools, among them
-`potato__get_status`, `potato__get_progress`, `potato__search_items`,
-`potato__get_item`, `potato__get_annotations`, `potato__list_annotators`,
-`potato__get_agreement`, `potato__submit_annotation`, `potato__get_next_item`,
-`potato__submit_page`, `potato__assign_items`, `potato__export_data`,
-`potato__delete_annotations` and the `potato__engine_*` tools that drive the
-labeling engine. `list_items` is now `search_items`. `mcp.tools` names them by
-bare method name; a `potato__` name, a renamed one or an unknown one refuses
-the boot, and the error lists the valid names. `tools/list` shows each
-credential the tools its role and token allow, and each tool publishes a real
-parameter schema.
-
-An agent records annotations only as a declared machine annotator. Declare the
-id under `machine_annotators.annotators` and bind a token to it with
-`--machine-id <id>`; an id that is not declared is refused at issue time.
-`potato__submit_annotation` declares `instance_id` and `answers` and has no
-`username`: the write lands in that machine id's `user_state.json`, and a token without
-a machine id gets a 403. A `mcp.tools` list that grants a recording tool, such
-as `submit_annotation`, `get_next_item` or `submit_page`, with no machine
-annotator declared refuses the boot. In a study with MCP on, a
-declared machine id cannot sign in on the web ("That username is reserved on
-this task") unless its entry sets `web_login: true`.
-
-A machine annotator does not need MCP to answer. From 2.16.3 a
-`predictions_file` (CSV, TSV or XLSX, a column per rater) is read at every boot
-as that rater's answers, so a panel of models can sit beside people in
-agreement and adjudication; `references/quality-control.md` has the panel,
-majority consensus, the audit sample and the `panel_csv` export.
-
-Operator tools take `annotator`, not `username`, and show people as stable
-pseudonyms, `annotator_` and eight hex digits, unless
-`mcp.expose_usernames: true`. `potato__delete_annotations` clears one
-annotator's work on one item, so it also has to be listed in `mcp.destructive`
-and called with `confirm: true`; Potato refuses it otherwise.
-
-Everything an agent calls lands in `mcp_audit.jsonl`, one JSON object per call,
-recording the tool, the agent, the role, the argument *names*, and the outcome —
-a separate line for a write that succeeded, errored or was refused.
