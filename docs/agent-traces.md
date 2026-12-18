@@ -297,8 +297,7 @@ From 2.16.0 `working_dir` must not hold the study's own files. On 2.16.2,
 is the task directory or contains it, so the agent's workspace would hold
 admin_api_key.txt, the project database and every annotator's answers`, and
 `./annotation_output` stopped it with `overlaps the annotation output
-directory`. `./workspace` got past that check. `potato validate` passed all
-three, so boot the config before calling it done. Point it at the project the
+directory`. `./workspace` got past that check. Point it at the project the
 agent works on, never at `.`.
 
 `claude_sdk` is the exception to the container. Claude Code's tools run on the

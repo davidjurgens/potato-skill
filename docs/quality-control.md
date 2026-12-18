@@ -182,7 +182,7 @@ Notes:
   Charles.*, marking *Ada Lovelace* or *Lovelace* passed, and *Ada* alone, the
   right span plus *Charles*, or nothing at all failed. A `text` that does not
   occur in the question stops `potato start` (`'Grace' does not occur 1 time(s)
-  in the text`), but `potato validate` passed the same file, so boot it.
+  in the text`).
   Potato's `docs/workflow/training_phase.md` says link, coreference and event
   schemes are still not graded.
 - Progress shows as `Question 1 / 3` with a running `Correct: n · Mistakes: n`,
@@ -470,8 +470,24 @@ adjudication:
 ```
 
 `adjudicator_users` must be a non-empty list of usernames — the validator says so
-outright. `agreement_threshold` is the other recognized key; `mode`, `strategy`,
-`queue`, `auto_resolve` and `adjudicators` are all rejected.
+outright. On 2.16.2 the block recognizes fifteen more keys: `min_annotations`,
+`agreement_threshold`, `fast_decision_warning_ms`, `error_taxonomy`,
+`similarity`, `require_notes_on_override`, `show_agreement_scores`,
+`show_annotator_names`, `output_subdir`, `require_confidence`, `show_all_items`,
+`show_timing_data`, `include_machine_annotators`, `min_human_annotations` and
+`require_fully_annotated`. `mode`, `strategy`, `queue`, `auto_resolve` and
+`adjudicators` are rejected by `--strict`.
+
+**From 2.16.0 an adjudicator cannot sign themselves up.** A name the config gives
+a role, `adjudicator_users` included, is reserved: on 2.16.2, `judge` at the
+sign-in page got `That username is reserved on this task. Ask the study
+administrator for a sign-up link.` Issue the account with `POST
+/admin/create_reset_token` and `{"username": "judge"}` (admin key in
+`X-API-Key`), which returns a `reset_link`; after setting a password there,
+`judge` reached `/adjudicate`. On the machine that runs the study, `potato
+reset-password config.yaml --username judge2` prompted twice for a password and
+printed `Created the account 'judge2', which holds a role in the config.` Send the link with the adjudication URL, or
+the adjudicator's first visit ends at that message.
 
 A named adjudicator works at **`/adjudicate`**, which is not linked from the
 annotation page: a queue of items that fell below the threshold, each showing its
@@ -500,11 +516,87 @@ and leave the resolution behind. Ask for the `adjudication` format, which writes
 included). Request it explicitly: it is not in the default set, and
 `export_annotation_format` has to name it.
 
+**"Nothing to mark here" can be the ruling** (2.16.2). On a span scheme where one
+annotator marked *Ada Lovelace* and the other ticked the box, the queue item
+carried `"nothing_here": {"u2": ["people"]}` beside the spans, and the page
+config listed the schemes that offer it (`"nothing_options": ["people"]`). A
+decision posted to `/adjudicate/api/submit` with `"nothing_here": ["people"]`
+was stored in `decisions.json` as `"nothing_here": ["people"]`, and the
+`adjudication` export wrote it as a column: `a2,people,,true,adjudicator,judge,
+high,…`. An item where every annotator ticked the box agreed and never entered
+the queue.
+
+2.16.0 adds a **disagreement explainer** to the page for studies with a
+calibrated decision model (`decision_assist.disagreement_explainer.enabled`):
+per split scheme, the model's probability for each label, the sentences that
+move it most, and a tag, *likely guideline gap* or *genuinely ambiguous*.
+Potato's `docs/ai-intelligence/decision_helpers.md` says only adjudicators see
+it, that the tags need a model that passed the calibration gate, and that it
+covers radio, select, likert, slider and triage schemes. I have not run it.
+Offer it when the researcher wants to know whether a disagreement is their
+guidelines' fault.
+
 Before you design a workflow around adjudication, **open `/adjudicate` on a real
 item and check that the schemes you care about have a control there.** The panel
 shows every scheme's annotator responses above a decision form; a composite
 scheme is decided by adopting one annotator's whole answer rather than by
 re-entering it, and `label_decisions` records only what had an input.
+
+### A panel of models beside people (2.16.3)
+
+From 2.16.3 a set of models can be raters in the adjudication workflow without
+anyone signing in as them, and codes people made outside Potato can be loaded as
+those people's work. Potato's `examples/advanced/llm-panel-adjudication/` is the
+whole pattern, and every claim below was run on it:
+
+```yaml
+machine_annotators:
+  enabled: true
+  annotators:
+    - {id: gpt_a, kind: llm, model: example-model-a, version: prompt-v1, predictions_file: data/panel.csv}
+    - {id: sonnet_a, kind: llm, model: example-model-b, version: prompt-v1, predictions_file: data/panel.csv}
+human_annotations_file: data/human_codes.csv
+adjudication:
+  enabled: true
+  adjudicator_users: [lead_adjudicator]
+  include_machine_annotators: true
+  min_human_annotations: 0
+  min_annotations: 2
+  consensus: majority
+  audit_unanimous_rate: 0.25
+```
+
+`panel.csv` has an `id` column and one column per rater id (`gpt_a`, or
+`gpt_a:stance` when there are several questions), with an optional
+`gpt_a:rationale`. `human_codes.csv` has a column per coder. Both are read at
+every boot, and the log says what each wrote: `Machine rater 'gpt_a' from
+data/panel.csv: 12 answer(s) written, 0 cleared, 0 unchanged` and `Annotator
+'coder_1' from data/human_codes.csv: 6 answer(s) written`. Change the file and
+restart to change the answers.
+
+**`consensus: majority` keeps settled items out of the queue.** Of 12 items,
+11 had a label more than half the raters gave, and the one three-way split was
+the only item queued for its disagreement. **`audit_unanimous_rate: 0.25`**
+queued 3 of the 11 settled items anyway, marked `audit: true` in
+`/adjudicate/api/queue`; two of the three had settled 4 to 1 and 2 to 1, so the
+sample is drawn from every settled item, not only unanimous ones.
+
+**The queue now rescans.** A disagreement created after the queue was read (three
+new annotators answering against the three models on one item) was not in the
+queue when read again at once, and was there 16 seconds later: the queue is
+rebuilt when it is read and more than 15 seconds old, and the page has a
+**Refresh** button. Before 2.16.3 the queue was built once per server process.
+
+**Rater accuracy.** `GET /admin/rater-accuracy` with the admin key returns JSON
+(a browser gets the page): per rater, `kind` (`machine` or `human`), accuracy
+against the adjudicated labels, and a confusion table per scheme, plus an
+`audit` block with the audited items and how many the adjudicator overturned.
+After three rulings the three models scored 0.33, 0.33 and 0.67.
+
+**`panel_csv`** writes one row per item: a column per rater and question
+(`gpt_a:stance`), `final:stance`, `source:stance` (`unanimous_mixed`,
+`majority_mixed` or `adjudicated`) and `audit`. It is the file to hand a
+researcher asking how the models compared with the people.
 
 ## `require_fully_annotated`
 

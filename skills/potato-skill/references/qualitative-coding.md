@@ -39,8 +39,7 @@ passage codes and item-level themes kept apart, they are two vocabularies, and
 two `codebook: true` schemes will not keep them apart.
 
 `GET /qda/status` reports whether the mode is on and how it resolved. It
-answered 200 for a signed-in coder and 401 with no session, although Potato's
-`docs/advanced/qda.md` says it always answers 200.
+answered 200 for a signed-in coder and 401 with no session.
 
 ## Coded segments
 
@@ -128,10 +127,11 @@ report had 9 rows: the 8 codings and the memo.
 
 Imported with `--keep-annotators`, it booted with `annotation_output/coder_a/`
 and `coder_b/`, the same 8 codings split 5 and 3, the two cases, and the same κ
-and overlap for every code as the original. Two things changed. The scheme came
-back as one span scheme named `spans`, whatever it was called before, and the
-`themes` multiselect did not come back as a scheme of its own: its codes became
-span codes. The importer reported 1 memo; I did not open it.
+and overlap for every code as the original. The scheme came back as one span
+scheme named `spans`, whatever it was called before, offering all five codes,
+the `themes` codes included. Nobody in the study had ticked a whole-item theme,
+so the import had no whole-item codings to place, and this run does not show
+where they go. The importer reported 1 memo; I did not open it.
 
 ## Memos on codes
 

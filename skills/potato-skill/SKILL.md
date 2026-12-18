@@ -173,7 +173,7 @@ expensive to discover after the config is written:
 |---|---|
 | What format is the data in, and where is the media? | Transcripts and conversation corpora have their own converters |
 | Do you already have annotations? | `potato import` reads 48 formats and writes a runnable project |
-| What has to come out at the end? | 81 export formats. Check the target one **before** anyone annotates |
+| What has to come out at the end? | 82 export formats. Check the target one **before** anyone annotates |
 | Who runs it after handover, and for how long? | Decides hosting, logins and the allowlist |
 
 ```bash
@@ -427,7 +427,7 @@ annotation itself and a closing survey — with every side-file format filled in
 It validates under `--strict` and boots clean. Copy it and replace the labels
 and prose.
 
-Potato also ships 272 example projects, all checked in CI:
+Potato also ships 273 example projects, all checked in CI:
 
 ```python
 from potato.server_utils.examples_manifest import search_examples
@@ -453,8 +453,8 @@ Never invent a type name. `sentiment`, `classification` and `qa` are not types.
 
 ## Config keys
 
-`references/config-keys.md` lists the 198 documented **top-level** keys.
-`references/config-keys-nested.md` lists the 1795 documented **sub-keys** — the
+`references/config-keys.md` lists the 199 documented **top-level** keys.
+`references/config-keys-nested.md` lists the 1800 documented **sub-keys** — the
 level where features are actually configured, and the level the generated pack
 drops. It also lists the 24 blocks whose sub-keys `--strict` does not check at
 all, where a typo is silent.
@@ -666,7 +666,7 @@ anything an annotator will come back to — it matters most on `render` and
 ## Getting the data out
 
 There is one storage format — `annotation_output/<user>/user_state.json` — and
-81 export formats. `output_annotation_format` is deprecated: the loader
+82 export formats. `output_annotation_format` is deprecated: the loader
 reads it as `export_annotation_format` and warns. Write the live key.
 
 ```yaml
@@ -799,10 +799,10 @@ refuses a body still holding a placeholder.
 | `labeling-engine.md` | Models label, people label a blind sample, contracts decide what is accepted (2.11) |
 | `interrogating-potato.md` | Recovering an undocumented block from the validator and the boot log |
 | `data-and-access.md` | Where items come from, output files, login, serving |
-| `getting-the-data-out.md` | The 81 export formats, what the CSV holds, phase data |
+| `getting-the-data-out.md` | The 82 export formats, what the CSV holds, phase data |
 | `after-annotators-start.md` | Monitoring a live study, what is safe to change, fixing things |
-| `config-keys.md` | 198 top-level keys *(generated)* |
-| `config-keys-nested.md` | 1795 sub-keys, plus what is undocumented and what is unvalidated |
+| `config-keys.md` | 199 top-level keys *(generated)* |
+| `config-keys-nested.md` | 1800 sub-keys, plus what is undocumented and what is unvalidated |
 | `running-a-task.md` | Backgrounding, logs, browser driving, handover |
 | `deploying.md` | Sharing, choosing a host, credentials, backups, the preflight, bundles, deploy buttons, SAML and Hugging Face sign-in, offline hosts, pulling data back |
 | `troubleshooting.md` | Symptom → cause → fix |
@@ -874,6 +874,12 @@ as `submit_annotation`, `get_next_item` or `submit_page`, with no machine
 annotator declared refuses the boot. In a study with MCP on, a
 declared machine id cannot sign in on the web ("That username is reserved on
 this task") unless its entry sets `web_login: true`.
+
+A machine annotator does not need MCP to answer. From 2.16.3 a
+`predictions_file` (CSV, TSV or XLSX, a column per rater) is read at every boot
+as that rater's answers, so a panel of models can sit beside people in
+agreement and adjudication; `references/quality-control.md` has the panel,
+majority consensus, the audit sample and the `panel_csv` export.
 
 Operator tools take `annotator`, not `username`, and show people as stable
 pseudonyms, `annotator_` and eight hex digits, unless

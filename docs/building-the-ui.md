@@ -163,7 +163,9 @@ yourself if your annotators rely on assistive technology.
 
 `time_series`, `spectrum`, `molecule` and `fits_cutout` are new in 2.13 and
 `volume` in 2.16. Their rows give Potato's own description from the display
-registry. None of the five has been run for this pack.
+registry. `volume` and `time_series` have been run for this pack, on 2.16.2
+(see "What 2.16 added to volumes" in `modalities.md`); `spectrum`, `molecule`
+and `fits_cutout` have not.
 
 `display_options` differ per type, and from 2.8.2-11 a key the display does not
 accept is a validation error that names the alternatives:

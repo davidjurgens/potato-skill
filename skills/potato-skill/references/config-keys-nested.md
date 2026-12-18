@@ -2,7 +2,7 @@
 
 # Nested config keys
 
-`config-keys.md` lists the top-level keys and stops there. The 1795 keys below are the documented **sub-keys** -- the level where a feature is actually configured.
+`config-keys.md` lists the top-level keys and stops there. The 1800 keys below are the documented **sub-keys** -- the level where a feature is actually configured.
 
 `get_key_doc("attention_checks.frequency")` returns any of these individually.
 
@@ -73,6 +73,9 @@ Resolve disagreements through an adjudication queue
 
 | Key | Type | Default | Description |
 |---|---|---|---|
+| `audit_seed` | integer | `0` | Seed for the audit sample; change it to draw a different sample |
+| `audit_unanimous_rate` | number | `0` | Share of agreed items (0 to 1) sent to the adjudicator anyway, marked as an audit, to measure how often agreement is wrong. The sample is drawn from the item id and audit_seed, so it stays the same across restarts. Decisions on audit items are recorded with audit: true |
+| `consensus` | string | `unanimous` | When agreement resolves an item without the adjudicator. `unanimous` (default) needs every annotator to agree; `majority` accepts a label more than half of them gave on each one-answer scheme (radio, select, likert), so with three coders a 2-1 split is settled and only a three-way split is queued. Settled items export with source majority, majority_machine or majority_mixed |
 | `include_machine_annotators` | boolean | `False` | Let declared tools and models into the queue as participants, so a person resolves what they disagreed about. Off by default, which leaves an existing queue unchanged |
 | `min_human_annotations` | integer | `0` | How many people an item needs before it can be adjudicated, counted separately from the participant total. Zero is deliberate: several tools and no human annotator is a valid queue, because the adjudicator is the person in that design |
 | `require_fully_annotated` | boolean | `False` | Queue an item for adjudication only once it has as many annotators as the per-item cap asks for. Off by default: an item enters the queue as soon as min_annotations is met |
@@ -919,7 +922,7 @@ Machines label the corpus and human labels calibrate and certify them. Each sour
 | `runtime.planner_interval` | number | `30` | Seconds between planner passes in a running server |
 | `runtime.retries` | integer | `2` | Extra attempts for a call that timed out, lost its connection or got a 429 or 5xx. Each attempt is logged |
 | `schemas` | array |  | Scheme names the engine labels. Unset means every scheme it supports |
-| `sources` | array |  | Machine labelers. Each has an `id` and a `kind` (llm, vlm, decision, detector, asr, trained, lf, jury, judge, static, fixture, simulator), plus endpoint_type, model, base_url, api_key, temperature, max_tokens, prompt and `confidence` (method auto, verbalized, k_sample, logprob or native) as the kind needs |
+| `sources` | array |  | Machine labelers. Each has an `id` and a `kind` (llm, vlm, decision, detector, asr, trained, lf, jury, judge, static, fixture, simulator), plus endpoint_type, model, base_url, api_key, temperature, max_tokens, prompt and `confidence` (method auto, verbalized, k_sample, logprob or native) as the kind needs. `machine_annotator: true` also shows the source's current predictions as a declared machine rater under its id, for agreement and adjudication |
 
 ## `layout`
 
@@ -1004,7 +1007,7 @@ Declare raters that are tools or models rather than people, so agreement, adjudi
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `annotators` | array |  | One entry per machine rater: `id` (the user id it annotates under), `kind` (tool or llm), and optionally `tool`, `model`, `endpoint_type`, `version`, `database_version` and `run_date`. The version fields are what let a later re-run be told apart from a reference database that changed underneath it. With mcp.enabled a declared id is reserved: no web sign-in may use it unless the entry sets `web_login: true`, which the simulator's llm and agent strategies need. `web_login: false` reserves it in any study |
+| `annotators` | array |  | One entry per machine rater: `id` (the user id it annotates under), `kind` (tool or llm), and optionally `tool`, `model`, `endpoint_type`, `version`, `database_version` and `run_date`. The version fields are what let a later re-run be told apart from a reference database that changed underneath it. With mcp.enabled a declared id is reserved: no web sign-in may use it unless the entry sets `web_login: true`, which the simulator's llm and agent strategies need. `web_login: false` reserves it in any study. `predictions_file` (a JSON or JSON Lines file under task_dir) loads the rater's answers at every boot; rows may name an `annotator`, so one file can hold a whole panel |
 | `enabled` | boolean | `False` | Read the roster and record declared participants as machines |
 | `phases` | object |  | Which phase pages machine annotators go through. By default they see every page a person sees and are graded in training. Set consent, prestudy, instructions, training or poststudy to false to skip that phase for machines; use show_when on participant.kind to add pages only machines (or only people) see |
 | `require_declaration` | boolean | `False` | Refuse annotations from an undeclared machine. Off by default, and turning it on adds a check to the login routes |
@@ -1725,6 +1728,8 @@ Interface language code
 | `admin_link_labeling_engine_title` | string | `Machine labels, the people who check them, and what is certified` | Tooltip of the admin dashboard's Labeling engine navigation link |
 | `admin_link_publish` | string | `Publish Dataset` | Admin dashboard navigation link to the dataset publishing page |
 | `admin_link_publish_title` | string | `Package & publish this dataset to HuggingFace, Zenodo, or a downloadable archive` | Tooltip of the admin dashboard's Publish Dataset navigation link |
+| `admin_link_rater_accuracy` | string | `Rater accuracy` | Secondary-navigation link on the admin dashboard to the rater accuracy page, shown when adjudication is enabled |
+| `admin_link_rater_accuracy_title` | string | `Each rater scored against the adjudicated labels` | Tooltip of the admin dashboard's Rater accuracy navigation link |
 | `admin_link_review` | string | `Review board` | Secondary-navigation link on the admin dashboard to the review board, shown when the review workflow is enabled |
 | `admin_link_review_title` | string | `Second-pass review of submitted annotations` | Tooltip of the admin dashboard's Review board navigation link |
 | `admin_link_triage` | string | `Triage queue` | Secondary-navigation link on the admin dashboard to the triage queue, shown when triage is enabled |

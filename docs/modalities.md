@@ -938,6 +938,107 @@ only; a NIfTI item is skipped with a warning naming `volume_nifti`.
 out NIfTI and DICOM files (403) and the viewer still works. With it on, the raw
 files are served to anyone who has the URL, signed in or not.
 
+### What 2.16 added to volumes
+
+2.16.0 rebuilt the volume viewer and added agreement in millimetres, more file
+formats, de-identification and clinical signals. Everything below was run on
+2.16.2 against Potato's `examples/image/ct-volume`, a synthetic CT phantom
+shipped as a DICOM series, a NIfTI follow-up in three contrast phases, an MGZ
+label map and an RTSTRUCT. Its scheme shows most of the new keys at once:
+
+```yaml
+annotation_schemes:
+  - annotation_type: volume_annotation
+    name: ct_segmentation
+    description: Outline the lesion and the bone ring
+    labels:
+      - {name: Lesion, color: "#e6553a", key_value: "1"}
+      - {name: Bone, color: "#3a8ee6", key_value: "2"}
+    source_field: volume
+    prefill_rtstruct_field: rtstruct     # start from the item's RTSTRUCT or DICOM SEG
+    prefill_labelmap_field: labels       # or from a label map (FreeSurfer, nnU-Net output)
+    tools: [navigate, brush, eraser, box, polygon, threshold, grow_cut]
+    views: [axial, coronal, sagittal, oblique]
+    exclusive_labels: true               # one label per voxel
+    frame_field: phase                   # 4D: which frame opens first
+    overlays:
+      - {name: Lesion surface, field: lesion_surface, color: "#facc15"}
+    compare: {name: First scan, field: baseline, transform_field: registration}
+```
+
+**The page.** In Chromium the item opened with the axial, coronal, sagittal and
+oblique views, a 3D panel, a Frame slider, the tool row, the lesion surface drawn
+as a yellow outline on every view, and a read-only "First scan" row lined up by
+the item's registration file. What each tool did to the saved answer, decoded
+from `user_state.json`:
+
+| Tool | What happened |
+|---|---|
+| Threshold | A box on one axial slice labelled 110 voxels of Bone on that slice only |
+| Grow | From that seed, Bone grew to 1,723 voxels over 21 slices |
+| Oblique, tilted 30° | One Bone stroke wrote 5 axial slices, and took 10 voxels from Lesion, because `exclusive_labels: true` |
+| Frame slider | Moving it reloaded the views with the next frame; the saved answer records no frame |
+| Label map start | The item opened with Bone on 48 slices and Lesion on 7, `prefilled_from: "labelmap"` |
+| RTSTRUCT start | Lesion on 7 slices, 1,927 voxels. A DICOM SEG in the same field also loaded, 1,000 voxels for a 10-voxel cube |
+
+A started mask is saved only when the annotator saves the item; one who opens it
+and leaves has no state file.
+
+**Agreement in millimetres.** Three annotators on one item (the run set
+`max_annotations_per_item: 3`): two drew the same 10-voxel cube of Lesion and the
+third the same cube 4 voxels over, 3.2 mm at 0.8 mm spacing. `GET /admin/iaa`
+with the admin key returned, for Lesion, Dice 0.733 (pairs 1, 0.6, 0.6), HD95
+2.13 mm (pairs 0, 3.2, 3.2), average surface distance 0.84 mm, surface Dice 0.77
+at a 2 mm tolerance, relative volume difference 0 and lesion-wise F1 1.0, plus
+STAPLE sensitivity 1.0, 1.0 and 0.6 per reader. The identical pair scored HD95 0
+and the shifted pairs 3.2 mm, the size of the shift. `/admin/api/agreement` does not score volume schemes and says
+to look at `/admin/iaa`.
+
+**Exports.** Beside `volume_nifti` and `dicom_seg` (a Segmentation Storage
+object, one frame per labelled slice), `bids_dseg` writes a BIDS derivative:
+`dataset_description.json`, `raters.tsv` and per item
+`sub-<item>/anat/sub-<item>_desc-rater<N>_dseg.{nii.gz,json,tsv}`. It warns
+that `raters.tsv` maps rater numbers to user ids; take it out before sharing.
+`dicom_rtstruct` and `dicom_sr` ran as well.
+
+**Formats.** NRRD, MetaImage (`.mha` and `.mhd`) and uncompressed `.nii`
+converted from the phantom each loaded, and their slices were byte-identical to
+the `.nii.gz` source's. A single 2D DICOM can be the image of an
+`image_annotation` scheme: with raw medical files off, `/media/slice15.dcm` was
+refused (403, `Refused raw medical file slice15.dcm`), and
+`/media/proxy/slice15.dcm` in the item field was served as a 1.6 kB WebP.
+
+**`potato deid`** writes a de-identified copy of DICOM, NIfTI and MGZ files.
+
+```bash
+potato deid media/phantom_dicom deid_out --key keys/key.json --salt "$DEID_SALT" --report keys/report.json
+```
+
+On the 30-slice series it replaced PatientID and PatientName with `sub-001`,
+blanked the birth and study dates, removed InstitutionName and
+SeriesDescription, issued new Study, Series, SOP Instance and Frame of Reference
+UIDs, and added `PatientIdentityRemoved`; pixels were unchanged. DICOM files
+were written as `sub-001/<8 digits>/0001.dcm`. `key.json`, which maps
+`sub-001` back to the original patient id, and the report were both written
+mode 0600: keep the key off the annotation server. A NIfTI's `descrip` and
+`db_name` header fields came out empty. An output folder inside the input is
+refused. `--ocr`, `--scan-text`, `--privacy-filter` and `--deface` were not
+run.
+
+**Clinical signals.** The `time_series` display read a BrainVision
+(`.vhdr`/`.vmrk`/`.eeg`) and an EEGLAB (`.set`) recording of 3 channels at
+250 Hz and drew them. Their markers became pre-annotations on an
+`interval_label` scheme only where the scheme had a label of the same name and
+kind: `eyes closed` and `artifact` as intervals, `blink` as an event. A marker
+with no matching label is left out without a message, so copy the marker names
+into the labels.
+
+**MONAI Label and DICOMweb** blocks (`monai_label.servers`, `prefill_model`,
+`dicomweb.servers`) pass `potato validate --strict`. With no MONAI server
+running, the prefill request answered 502, `could not reach MONAI Label:
+ConnectionError`, and active learning fell back to the normal order for 60
+seconds. Neither was run against a real server.
+
 ## Maps
 
 `geo_annotation` puts an OpenLayers map on the page. `task` is `draw` (points,

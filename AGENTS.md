@@ -65,7 +65,7 @@ pages beside it.
 
 ## Start from a working example
 
-There are 272 example projects. Copying one beats assembling a config from field
+There are 273 example projects. Copying one beats assembling a config from field
 lists, and every one of them is checked in CI.
 
 ```bash

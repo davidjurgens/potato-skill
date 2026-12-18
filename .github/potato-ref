@@ -17,4 +17,4 @@
 #
 # To move it: update the SHA, run `python scripts/generate_references.py`,
 # `pytest`, and commit the regenerated files together with this change.
-dbc0d1801d2f0a674ab8785694baa6420efa7468
+6a42a98837c64bb47bae6d3ef5af95ba188896fd

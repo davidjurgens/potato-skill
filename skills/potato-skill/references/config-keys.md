@@ -2,7 +2,7 @@
 
 # Config keys
 
-The 198 documented top-level keys. The complete list of recognized keys, including nested ones, is in `docs/configuration/config_reference.md`.
+The 199 documented top-level keys. The complete list of recognized keys, including nested ones, is in `docs/configuration/config_reference.md`.
 
 Unrecognized keys only produce a warning, so a typo silently disables whatever you meant to switch on. Run `potato validate --strict` to make that a failure.
 
@@ -244,6 +244,7 @@ Unrecognized keys only produce a warning, so a typo silently disables whatever y
 | `calibration` | object |  |  | Agreement drift tracking and the re-calibration prompt on /admin/iaa. Agreement is scored per time window so a fall in recent work is visible, instead of averaging into one whole-project number |
 | `gold_standards` | object |  |  | Items with known labels, used to score annotators |
 | `gold_standards_file` | string |  |  | Gold items file, the flat alternative to the gold_standards block |
+| `human_annotations_file` | string |  |  | A file, or a list of files, of codes people made outside Potato, loaded at every boot as those people's answers so agreement and adjudication can compare them with machine raters. Spreadsheets (csv, tsv, xlsx) with an id column and a column per coder, or the row shapes a machine annotator's predictions_file takes. Rows for a declared machine annotator are refused; the file adds and replaces answers but never clears them |
 | `machine_annotators` | object |  |  | Declare raters that are tools or models rather than people, so agreement, adjudication and the IRT engine can separate them from human annotators instead of counting them as people |
 | `quality_control` | object |  |  | Aggregate quality thresholds and actions |
 | `require_fully_annotated` | boolean |  |  | Refuse to advance until every scheme on the page that takes an answer has one. pure_display and video schemes store nothing and are skipped |

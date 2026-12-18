@@ -59,6 +59,10 @@ GENERATED = [
 #: keys, literals, phase names, filenames, and the three type names the pack
 #: deliberately calls out as *not* being types.
 PROSE_IDENTIFIERS = {
+    # a key of one `machine_annotators.annotators` list entry (2.16.3), read
+    # at every boot as that rater's answers. Inside a list entry, past where
+    # the key registries describe a config; machine_raters.py reads it
+    "predictions_file",
     # the answer "Nothing to mark here" (2.16.2), stored per item in
     # user_state.json and exported as `<scheme>.nothing_here`. A stored and
     # exported name, not a config key, so no registry claims it; written in
