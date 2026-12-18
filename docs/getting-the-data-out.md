@@ -84,7 +84,7 @@ reading the log. Check the name against the list below.
 
 ## Which format
 
-77 formats are registered. `GET /admin/api/export/formats` lists them with
+81 formats are registered. `GET /admin/api/export/formats` lists them with
 descriptions against the running server; `potato preview` does not.
 
 | They want | Format |

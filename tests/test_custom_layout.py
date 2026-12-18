@@ -355,40 +355,52 @@ class TestTheExampleWorksInABrowser:
                 browser.close()
         assert first == second
 
-    def test_left_and_right_still_change_the_item_with_a_radio_focused(self, served):
-        """Reported in visual-design.md as Potato behaviour, not as design."""
+    def test_left_and_right_move_within_a_focused_radio_group(self, served):
+        """visual-design.md says, from 2.16, Right moves the selection inside a
+        focused radio group and leaves the item alone, and that a skip link is
+        the first Tab stop."""
         from playwright.sync_api import sync_playwright
         with sync_playwright() as play:
             browser, page = self._page(play, served, "arrow_user")
             try:
+                page.keyboard.press("Tab")
+                first_stop = page.evaluate(
+                    "document.activeElement.getAttribute('href')")
                 page.keyboard.press("1")          # answer the required question
                 page.wait_for_timeout(300)
                 page.focus("#sentiment_positive_radio")
                 page.keyboard.press("ArrowRight")
                 page.wait_for_timeout(900)
                 where = page.inner_text("#instance-number")
+                moved = page.evaluate(
+                    "document.activeElement.id !== 'sentiment_positive_radio'")
             finally:
                 browser.close()
-        assert where == "#2", (
-            "ArrowRight on a focused radio no longer changes the item. Potato "
-            "changed; rewrite the Keyboard-only paragraph in visual-design.md.")
+        assert first_stop == "#task_layout", (
+            "the first Tab stop is no longer the skip link. Potato changed; "
+            "rewrite the Keyboard-only paragraph in visual-design.md.")
+        assert where == "#1" and moved, (
+            "ArrowRight on a focused radio changed the item or did not move the "
+            "selection. Potato changed; rewrite the Keyboard-only paragraph in "
+            "visual-design.md.")
 
-    def test_the_instructions_banner_reopens_on_every_item(self, served):
+    def test_a_closed_instructions_banner_stays_closed(self, served):
         from playwright.sync_api import sync_playwright
         with sync_playwright() as play:
             browser, page = self._page(play, served, "banner_user")
             try:
                 page.click(".annotation-instructions-banner summary")
-                closed = not page.evaluate(
-                    "document.querySelector('.annotation-instructions-banner').open")
                 page.keyboard.press("1")
                 page.click("#next-btn")
                 page.wait_for_timeout(1200)
-                reopened = page.evaluate(
+                after_next = page.evaluate(
+                    "document.querySelector('.annotation-instructions-banner').open")
+                page.reload(wait_until="networkidle")
+                page.wait_for_timeout(800)
+                after_reload = page.evaluate(
                     "document.querySelector('.annotation-instructions-banner').open")
             finally:
                 browser.close()
-        assert closed and reopened, (
-            "the instructions banner no longer reopens after being closed. "
-            "Potato changed; rewrite the Instruction panels paragraph in "
-            "visual-design.md.")
+        assert not after_next and not after_reload, (
+            "a closed instructions banner reopened. Potato changed; rewrite the "
+            "Instruction panels paragraph in visual-design.md.")

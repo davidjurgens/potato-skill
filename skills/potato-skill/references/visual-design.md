@@ -8,8 +8,10 @@ stylesheet-only starter below and add blocks from the gallery after it. Replacin
 the form markup with a hand-written `task_layout` is the last resort, and the
 second half of this file is for that case.
 
-Every claim here was run on Potato 2.15.0 (the pinned commit) with Chromium
-driven by Playwright, except the ones listed under *Not verified* at the end.
+Every claim here was run on Potato 2.15.0 with Chromium driven by Playwright,
+except the ones listed under *Not verified* at the end. The keyboard and
+instructions-banner passages were run again on 2.16.2, the current pin, because
+both behaviours changed.
 `tests/test_gallery.py` extracts the starter and every gallery block from this
 file, boots them against a real server and checks them, and
 `tests/test_custom_layout.py` does the same for the worked example near the
@@ -415,10 +417,10 @@ It is a cue, not a validator: the server still refuses Next on the config's
 
 ### Instructions banner
 
-Potato opens the banner on every item (see the end of this file), so the default
-cost is 108px of height on every page. This version is a slim line with no grey
-header. Measured with the review config: 108px open before, 75px open and 40px
-closed after. It does not stay closed between items; that is Potato's script.
+The banner starts open, at 108px of height. This version is a slim line with
+no grey header. Measured with the review config: 108px open before, 75px open
+and 40px closed after. Since 2.16 a closed banner stays closed on later items
+(see Instruction panels below).
 
 ```css
 /* Instructions banner: one slim line when closed, text in the reading colour when open. */
@@ -733,11 +735,13 @@ script inside the layout file ran correctly after Next and Previous, and the
 bar moved from 0 to 25 to 50 percent as items were finished.
 
 **Instruction panels.** `annotation_instructions` accepts markdown (a block of
-`**bold**` renders) or HTML. The banner it makes is open on every item: I closed
-it, answered, pressed Next, and it was open again. At about 130px of height that is
-a poor trade after the first fifty items. Use it for two lines (what the
-annotator is judging, what to do with a key), and put anything longer in a
-`details` element inside the layout file, closed by default.
+`**bold**` renders) or HTML. The banner it makes starts open. In 2.16.2, once
+closed it stays closed: I closed it, answered and pressed Next, and it was
+still closed, including after a reload. Potato keeps the choice in the
+tab's `sessionStorage` under `potato.instructionsClosed.<id>`, and a fresh
+browser opened it again. Use it for two lines (what the annotator is judging,
+what to do with a key), and put anything longer in a `details` element inside
+the layout file, closed by default.
 
 **Guide and rubric drawers.** A `details` with a `dl` of label, rule and one
 example per label, closed, at the foot of the answer panel. Keep it where the
@@ -1127,10 +1131,12 @@ text field has focus: I typed `123` into the notes box and no sentiment
 was selected, and after clicking out, `2` selected Mixed. Tab order on the stock and the custom page was the same:
 six navbar stops (jump back, jump forward, the item number box, Go, the theme
 toggle, Logout) and then the form, one stop per radio group and one per
-checkbox. There is no skip link, so a keyboard user without the shortcuts
-tabs past all six on every item. Inside a radio group, Up and Down move the
-selection; **Left and Right change the item even when a radio has focus**, and
-the radio does not move. Space toggles a focused checkbox. If your annotators
+checkbox. In 2.16.2 the first Tab stop is a "Skip to task" link to
+`#task_layout`; Enter on it and then Tab landed on the instructions banner's
+summary, past the navbar. Inside a radio group, Up and Down move the selection,
+and so do Left and Right: with a radio focused, Right moved the selection to
+the next option and the item stayed at #1. With nothing focused, Right still
+goes to the next item. Space toggles a focused checkbox. If your annotators
 use the keyboard without number keys, say so in the instructions.
 
 **Reduced motion.** Potato's stylesheet carries a `prefers-reduced-motion`
@@ -1260,8 +1266,3 @@ print(page.locator("#annotation-forms").aria_snapshot())
   layout file.
 - **`custom_footer_html`** beyond reading where the template places it.
 - **More than one annotator.** One user per run.
-
-Two things I hit that look like Potato behaviour rather than design choices, for
-whoever decides they are bugs: Left and Right arrows change the item while a
-radio has focus, so a keyboard user cannot arrow along a radio group sideways;
-and the instructions banner reopens on every item after being closed.

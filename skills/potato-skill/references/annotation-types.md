@@ -2,12 +2,12 @@
 
 # Annotation types
 
-Potato has 85 annotation types. Set one as `annotation_type` on each entry in `annotation_schemes`.
+Potato has 86 annotation types. Set one as `annotation_type` on each entry in `annotation_schemes`.
 
 Every type also accepts these, regardless of which one you pick:
 
 - Required: `annotation_type`, `description`, `name`
-- Optional: `ai_support`, `display_logic`, `humanize_labels`, `keybinding_strategy`, `label_requirement`, `layout`, `lock_after_answer`, `required`, `session_level`, `turn_binding`, `turn_label`, `turn_level`
+- Optional: `ai_support`, `display_logic`, `humanize_labels`, `keybinding_strategy`, `label_requirement`, `layout`, `lock_after_answer`, `nothing_option`, `required`, `session_level`, `turn_binding`, `turn_label`, `turn_level`
 
 The examples below are lifted from configs in `examples/` that use each type, so they are known to run.
 
@@ -68,6 +68,7 @@ The examples below are lifted from configs in `examples/` that use each type, so
 - [`ranking`](#ranking) — Drag-and-drop ranking of items by preference or relevance
 - [`record_audio`](#record-audio) — Record a spoken clip per item, listen back and record again
 - [`region_caption`](#region-caption) — Region captioning: a free-text description per region drawn on the image, with caption agreement over matched regions
+- [`retrieval_relevance`](#retrieval-relevance) — Relevance judgements on each document a RAG agent retrieved, read by the retrieval metrics
 - [`rollout_evaluation`](#rollout-evaluation) — World-model rollout evaluation: frame-locked video panels with temporal violation localization, preference and counterfactual plausibility
 - [`rubric_eval`](#rubric-eval) — Multi-criteria rubric evaluation grid for LLM and text quality assessment
 - [`select`](#select) — Dropdown selection
@@ -1054,7 +1055,7 @@ Image annotation with bounding boxes, polygons, freeform drawing, and landmarks
 
 **Required:** `labels`, `tools`
 
-**Optional:** `ai_support`, `attributes`, `brush_size`, `carry_over`, `eraser_size`, `fill_max_pixels`, `fill_mode`, `fill_tolerance`, `freeform_brush_size`, `freeform_simplify`, `instance_masks`, `keybinding_profile`, `label_source`, `mask_mode`, `mask_opacity`, `max_annotations`, `min_annotations`, `pan_enabled`, `segmentation`, `skeletons`, `source_field`, `text_prompt`, `tiles`, `viewer`, `zoom_enabled`
+**Optional:** `ai_support`, `attributes`, `brush_size`, `carry_over`, `codebook`, `eraser_size`, `fill_max_pixels`, `fill_mode`, `fill_tolerance`, `freeform_brush_size`, `freeform_simplify`, `instance_masks`, `keybinding_profile`, `label_source`, `mask_mode`, `mask_opacity`, `max_annotations`, `min_annotations`, `pan_enabled`, `segmentation`, `skeletons`, `source_field`, `text_prompt`, `tiles`, `viewer`, `zoom_enabled`
 
 ```yaml
 - annotation_type: image_annotation
@@ -1662,6 +1663,27 @@ Region captioning: a free-text description per region drawn on the image, with c
 
 From `examples/image/region-captioning/config.yaml`.
 
+## retrieval_relevance
+
+Relevance judgements on each document a RAG agent retrieved, read by the retrieval metrics
+
+**Required:** nothing beyond `name` and `description`
+
+**Optional:** `grades`, `retrieval_key`
+
+```yaml
+- annotation_type: retrieval_relevance
+  name: doc_relevance
+  description: Rate the relevance of each retrieved document to the query
+  grades:
+  - Irrelevant
+  - Somewhat
+  - Relevant
+  - Highly relevant
+```
+
+From `examples/agent-traces/rag-evaluation/config.yaml`.
+
 ## rollout_evaluation
 
 World-model rollout evaluation: frame-locked video panels with temporal violation localization, preference and counterfactual plausibility
@@ -1877,7 +1899,7 @@ Create relationships/links between spans (e.g., PERSON works_for ORGANIZATION)
 
 **Required:** `link_types`, `span_schema`
 
-**Optional:** `visual_display`
+**Optional:** `span_schemas`, `visual_display`
 
 ```yaml
 - annotation_type: span_link
@@ -2536,7 +2558,7 @@ From `examples/agent-traces/voice-interaction/config.yaml`.
 
 **Required:** `labels`
 
-**Optional:** `allow_identifying_tags`, `brush_size`, `default_window`, `display_tags`, `prefill_rtstruct_field`, `source_field`, `tools`, `views`, `window_presets`
+**Optional:** `allow_identifying_tags`, `bids_desc`, `bids_session_field`, `bids_subject_field`, `brush_size`, `compare`, `default_window`, `display_tags`, `engine`, `exclusive_labels`, `frame_field`, `grow_cut_margin`, `label_lut`, `label_lut_values`, `link_zoom`, `nsd_tolerance_mm`, `overlays`, `prefill_labelmap_field`, `prefill_model`, `prefill_rtstruct_field`, `sequences`, `source_field`, `tools`, `views`, `window_presets`
 
 ```yaml
 - annotation_type: volume_annotation
@@ -2558,8 +2580,13 @@ From `examples/agent-traces/voice-interaction/config.yaml`.
   - name: Bone
     color: '#3a8ee6'
     key_value: '2'
+  label_lut: data/phantom_dseg.tsv
+  label_lut_values:
+  - 3
+  - 7
   source_field: volume
   prefill_rtstruct_field: rtstruct
+  prefill_labelmap_field: labels
   default_window: Soft tissue
   window_presets:
   - name: Soft tissue
@@ -2576,6 +2603,33 @@ From `examples/agent-traces/voice-interaction/config.yaml`.
   - PatientName
   allow_identifying_tags:
   - SeriesDescription
+  tools:
+  - navigate
+  - brush
+  - eraser
+  - box
+  - polygon
+  - threshold
+  - grow_cut
+  views:
+  - axial
+  - coronal
+  - sagittal
+  - oblique
+  exclusive_labels: true
+  engine: niivue
+  frame_field: phase
+  overlays:
+  - name: Lesion surface
+    field: lesion_surface
+    color: '#facc15'
+  - name: Vessels
+    field: vessels
+    color: '#22d3ee'
+  compare:
+    name: First scan
+    field: baseline
+    transform_field: registration
 ```
 
 From `examples/image/ct-volume/config.yaml`.

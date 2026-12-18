@@ -2,7 +2,7 @@
 
 # Config keys
 
-The 182 documented top-level keys. The complete list of recognized keys, including nested ones, is in `docs/configuration/config_reference.md`.
+The 198 documented top-level keys. The complete list of recognized keys, including nested ones, is in `docs/configuration/config_reference.md`.
 
 Unrecognized keys only produce a warning, so a typo silently disables whatever you meant to switch on. Run `potato validate --strict` to make that a failure.
 
@@ -11,12 +11,20 @@ Unrecognized keys only produce a warning, so a typo silently disables whatever y
 | Key | Type | Required | Default | Description |
 |-----|------|----------|---------|-------------|
 | `active_learning` | object |  |  | Order items by model uncertainty |
+| `active_pairs` | object |  |  | Turn a pool of items into pairs for a pairwise scheme round by round, choosing each round's pairs by expected information under a Bradley-Terry fit. Keys: scheme, pairs_per_round (20), max_rounds (10), random_share (0.2), audit_rate (0.1), confident (0.95), seed, prior_weight (1) |
 | `ai_budget` | object |  |  | Cost estimate and spend cap for AI actions. The complaint about commercial platforms is not the price but the surprise -- credits consumed by auto-labelling and discovered at export time |
 | `ai_support` | object |  |  | Model-backed label suggestions shown alongside each item |
+| `assist_experiment` | object |  |  | Named assistance arms, assigned by a salted hash per (annotator, item) pair, per annotator, or per block of items: [{name, weight, surfaces}], where surfaces are the AI features the arm gets (suggestion, option_sets, second_look, ...). An arm named none gets no assistance. ai_support.holdout.fraction is the two-arm case |
+| `assist_policy` | object |  |  | Where item text may go for AI assistance: data_locality local_only (a remote assistance endpoint is a startup error), redact_remote (remote calls get masked text) or any; remote_fields, the item fields a remote call may carry; escalation, the order models are tried in |
 | `chat_support` | object |  |  | In-task chat with a model |
+| `decision_assist` | object |  |  | A decision model (Laya, OpenJev, laya-serve or hosted Jev) on the annotation page: one forward pass gives a probability for every option in a fraction of a second (Laya: about 80 ms on a laptop GPU, 270 ms on its CPU), fast enough to run while the annotator works. The second look, option sets and the reference monitor use it. A feature that acts on a probability stays off for a scheme until a calibration fitted on min_calibration_labels labelled items covers it |
+| `evaluators` | object |  |  | Settings for the programmatic and judge evaluators (experiments, automation rules, the pytest plugin) |
 | `icl_labeling` | object |  |  | In-context-learning labeler that builds few-shot prompts from high-confidence annotations already collected. Configured in four nested blocks, not as flat keys |
 | `labeling_engine` | object |  |  | Machines label the corpus and human labels calibrate and certify them. Each source's predictions are kept per version, every human request records how its item was sampled, and contracts state the quality guarantee the accepted labels must meet |
 | `model_training` | object |  |  | Train models on the study's annotations from the admin Training page, and optionally publish their predictions back as prelabels |
+| `region_labels` | object |  |  | A label chip preselected for a drawn region when a CLIP classifier fitted on the study's labelled regions is confident, and a gate that queues a critique's wrong-label flag only when the classifier agrees. Keys: enabled, schemes, confident (0.9), critique_below (0.2), min_labels (100), model, context_ratio |
+| `segment_proposals` | object |  |  | Ghost segments where voice-activity detection or diarization found speech, for audio_annotation and video_annotation schemes, computed on this server for local media. Keys: enabled, schemes, source (vad or diarization), min_seconds (0.4), label_sets |
+| `span_snapping` | object |  |  | Snap a dragged span's edges to the nearest likely token boundary from the scheme's newest hf-token-classification run; Undo and Alt skip it. Keys: enabled, schemes, threshold (0.8), max_tokens (2) |
 
 ## Advanced Features
 
@@ -102,7 +110,7 @@ Unrecognized keys only produce a warning, so a typo silently disables whatever y
 | `conditions` | object |  |  | Between-subjects conditions. Each participant is assigned one cell (one level of every factor) on arrival and keeps it. Page `show_when` rules and question `display_logic` can test `condition.<factor>` |
 | `instance_reclaim` | object |  |  | Take assignments back from annotators who abandoned them so the items can go out again. `enabled` (false) and `timeout_hours` (24), plus optional `stale`, `manual`, `quality_control` and `prolific` sections each carrying `preserve_completed_annotations` |
 | `max_annotations_per_item` | integer |  | `-1` | Cap on how many annotators may label one item. -1 means unlimited |
-| `max_annotations_per_user` | integer |  | `-1` | Cap on how many dataset items one annotator may receive. Left unset, the cap is the number of items loaded, so every annotator is offered the whole corpus; -1 is explicit unlimited, which is what a dynamic data source needs for items added after boot to be assignable. Injected attention checks and gold items do not count against it |
+| `max_annotations_per_user` | integer |  | `-1` | Cap on how many dataset items one annotator may receive. Left unset, the cap is the number of items loaded, so every annotator is offered the whole corpus, except where items arrive after boot (trace ingestion, a watched data directory, live database ingestion, or a redteam_verdict scheme for red-team review): there it is unlimited, so the later items can be assigned. -1 is explicit unlimited. Injected attention checks and gold items do not count against it |
 | `max_session_seconds` | integer |  |  | Hard limit on one annotation session |
 | `min_annotators_per_instance` | integer |  |  | DEPRECATED spelling of num_annotators_per_item, and read as it. It named a coverage floor that was parsed and never consulted, so a study asking for three annotators an item collected an unlimited number. Setting it alongside num_annotators_per_item or max_annotations_per_item with a different value is refused |
 | `num_annotators_per_item` | integer|object |  |  | Target annotators per item. Either a plain count or a mapping carrying `default` plus overlap-sampling and adaptive-boost rules. Unset (with no max_annotations_per_item) or 0 means unlimited; a negative count is refused |
@@ -163,7 +171,7 @@ Unrecognized keys only produce a warning, so a typo silently disables whatever y
 | `data_files` | array |  |  | Input data files. JSON, JSONL, CSV and TSV are all accepted; JSON may be either an array of objects or one object per line |
 | `data_sources` | array |  |  | Remote or live inputs (url, s3, huggingface, google_sheets, database, google_drive, dropbox, file), optionally polled for new rows |
 | `item_store` | object |  |  | Where item payloads live. `backend` is memory (the default) or paged; paged writes to `path` -- .item_cache.sqlite under the output directory when unset -- and keeps `cache_size` items resident. An unknown backend warns and falls back to memory rather than refusing to start |
-| `media_directory` | string |  | `media` | Directory served at /media/, so data files can reference local images, audio and video by relative path instead of an external URL |
+| `media_directory` | string |  | `media` | Directory served at /media/ to signed-in users, so data files can reference local images, audio and video by relative path instead of an external URL |
 | `partial_loading` | object |  |  | Load items lazily rather than reading every file at startup |
 | `watch_data_directory` | boolean |  | `False` | Rescan data_directory while the server runs and pick up new files |
 | `watch_poll_interval` | number |  | `5.0` | Seconds between rescans when watch_data_directory is on |
@@ -202,7 +210,9 @@ Unrecognized keys only produce a warning, so a typo silently disables whatever y
 | Key | Type | Required | Default | Description |
 |-----|------|----------|---------|-------------|
 | `audio_annotation` | object |  |  | Server-side waveform service backing audio_annotation schemes. Only read when the task actually has one |
-| `serve_raw_medical_files` | boolean |  | `False` | Let /media/ hand out DICOM and NIfTI files as-is. Off by default: their headers carry patient information that volume_annotation's display_tags filter withholds. When on, they are served without sign-in like other /media/ files |
+| `dicomweb` | object |  |  | DICOMweb servers volume_annotation items can name a series on (dicomweb://<server>/studies/<UID>/series/<UID>). The series is fetched with WADO-RS on first use and kept under <task_dir>/.potato/dicomweb, or dicomweb.cache_dir |
+| `monai_label` | object |  |  | MONAI Label servers a volume_annotation scheme's prefill_model can start items from, and the loop that sends them the study's images and finished labels, starts training, and lets the model pick the next item. Run them on a trusted network: MONAI Label has no authentication of its own beyond an optional token |
+| `serve_raw_medical_files` | boolean |  | `False` | Let /media/ hand out raw medical files as-is: DICOM, NIfTI, MGZ, NRRD, MetaImage, Analyze, MINC and clinical recordings (EDF, BDF, WFDB, BrainVision, EEGLAB, HL7 aECG). Off by default: their headers carry patient information that volume_annotation's display_tags filter withholds. When on, they are served like other /media/ files, under the media_access rule |
 
 ## Publishing & Export
 
@@ -236,24 +246,30 @@ Unrecognized keys only produce a warning, so a typo silently disables whatever y
 | `gold_standards_file` | string |  |  | Gold items file, the flat alternative to the gold_standards block |
 | `machine_annotators` | object |  |  | Declare raters that are tools or models rather than people, so agreement, adjudication and the IRT engine can separate them from human annotators instead of counting them as people |
 | `quality_control` | object |  |  | Aggregate quality thresholds and actions |
-| `require_fully_annotated` | boolean |  |  | Refuse to advance until every scheme on the page has an answer |
+| `require_fully_annotated` | boolean |  |  | Refuse to advance until every scheme on the page that takes an answer has one. pure_display and video schemes store nothing and are skipped |
 | `text_as_image` | boolean|object |  | `False` | Render each item's text to a PNG so annotators cannot copy or paste it |
 
 ## Server
 
 | Key | Type | Required | Default | Description |
 |-----|------|----------|---------|-------------|
+| `admin_audit_log` | any |  | `True` | Append every admin write and export (who, how they signed in, the route, the outcome, the item or user acted on) to a JSON-lines file. true writes admin_audit.jsonl in output_annotation_dir; a string is the file path (a relative one must stay inside task_dir); false turns it off. Read it at /admin/api/audit_log |
+| `ai_requests_per_minute` | integer |  | `120` | AI requests one signed-in user's page may make per minute (hints, option highlights, critique, chat, prelabels, Boundary Lab probes, waveforms, think-aloud transcription). 0 turns the limit off |
+| `api_tokens` | object |  |  | Personal API tokens: a script sends `Authorization: Bearer <token>` and acts as the token's owner, with the owner's role, for that request only. Users create and revoke their own at /account/tokens |
 | `base_html_template` | string |  |  | Ignored. Every page renders through the built-in base_template_v2.html, so nothing reads this key -- `potato validate` reports it |
 | `config_file` | string |  |  | Path to the config file being run. Written by the loader from the command line, not something to set yourself; task_dir falls back to its directory |
 | `credentials` | object |  |  | How credentials in the config are resolved before use |
 | `customjs` | boolean |  |  | Ignored. It added a script tag for the old node/ package, which no page includes since every page moved to base_template_v2.html -- `potato validate` reports it |
 | `customjs_hostname` | string |  |  | Ignored, like `customjs` -- `potato validate` reports it |
 | `host` | string |  | `localhost` | Interface to bind. 0.0.0.0 exposes the server beyond localhost |
+| `max_request_mb` | number |  | `64` | Largest request body the server accepts, in MB. The experiment runtime routes keep their own larger ceiling |
+| `media_access` | string |  | `per_item` | Who may fetch a file in the media directory. per_item: a file that item data names goes only to people who have one of those items (plus admins and adjudicators); files no item names need a sign-in. signed_in: any signed-in account gets any file |
 | `persist_sessions` | boolean |  | `False` | Keep annotator sessions across a server restart |
 | `port` | integer |  | `8000` | Port to listen on. The -p flag overrides this |
+| `security_headers` | object |  |  | HTTP security headers set by Potato itself, for a server reached directly or behind a proxy that does not set them. Annotation pages stay frameable for crowd platforms |
 | `server` | object |  |  | Nested port/host/debug block, an alternative to the top-level keys |
 | `session_cookie_samesite` | string |  |  | SameSite attribute of the session cookie: Lax, Strict or None. Unset means Lax, except on crowd deployments, where the browser default is kept so a task embedded in the platform's frame keeps its session. None requires session_cookie_secure |
-| `session_cookie_secure` | boolean |  | `False` | Send the session cookie over HTTPS only. Turn on when the server is reached over HTTPS |
+| `session_cookie_secure` | boolean |  |  | Send the session cookie over HTTPS only. Unset, the cookie is marked Secure on any request that arrived over HTTPS (directly or through a trusted proxy) and not otherwise; true marks it always, false never |
 | `session_lifetime_days` | integer |  | `2` | Days before a persisted session expires |
 | `session_timeout_minutes` | integer |  | `480` | How long a signed-in session may sit idle before the server clears it. The clock restarts on every request, so it bounds inactivity, not the length of a shift |
 | `site_dir` | string |  |  | Directory holding the HTML templates for this task |
@@ -290,7 +306,7 @@ Unrecognized keys only produce a warning, so a typo silently disables whatever y
 
 ## Display types
 
-`instance_display.fields[].type` accepts 31 values:
+`instance_display.fields[].type` accepts 32 values:
 
 | Type | Description | Span target |
 |------|-------------|-------------|
@@ -324,4 +340,5 @@ Unrecognized keys only produce a warning, so a typo silently disables whatever y
 | `text` | Plain text content display | yes |
 | `time_series` | Multi-channel signal (EDF, WFDB, CSV, Parquet) in uPlot, with zoom, pan and labelled overlays |  |
 | `video` | Video player display |  |
+| `volume` | 3D medical volume (DICOM, NIfTI, MGZ) in three linked views, read-only |  |
 | `web_agent_trace` | Web agent trace viewer with screenshots, SVG overlays, and step navigation |  |

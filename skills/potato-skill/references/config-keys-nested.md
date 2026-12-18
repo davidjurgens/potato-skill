@@ -2,7 +2,7 @@
 
 # Nested config keys
 
-`config-keys.md` lists the top-level keys and stops there. The 695 keys below are the documented **sub-keys** -- the level where a feature is actually configured.
+`config-keys.md` lists the top-level keys and stops there. The 1795 keys below are the documented **sub-keys** -- the level where a feature is actually configured.
 
 `get_key_doc("attention_checks.frequency")` returns any of these individually.
 
@@ -22,8 +22,9 @@ Order items by model uncertainty
 | `classifier_name` | string | `sklearn.linear_model.LogisticRegression` | Flat form of `classifier.name` |
 | `classifier_params` | object |  | Extra keyword arguments passed to the classifier constructor |
 | `cold_start_batch_size` | integer | `20` | How many unannotated items `cold_start_strategy: llm` samples for the LLM to score |
-| `cold_start_strategy` | string | `random` | How items are ordered before the first fit: random or llm |
-| `confidence_method` | string |  | How an LLM's confidence is read: logprobs, verbalized or consistency |
+| `cold_start_strategy` | string | `random` | How items are ordered before the first fit: random (the order they were loaded; nothing shuffles them) or llm (an LLM ranks them) |
+| `confidence_method` | string |  | How an LLM's confidence is read in LLM cold start: logprobs, verbalized or consistency. active_learning.llm.confidence_method, when given, wins |
+| `consistency_samples` | integer | `3` | With confidence_method consistency: how many times the LLM is asked per item in LLM cold start. active_learning.llm.consistency_samples, when given, wins |
 | `database` | object |  | Ignored. Run history is recorded through the project database and needs no configuration |
 | `enabled` | boolean | `False` | Turn active learning on. Also set `assignment_strategy: active_learning`, or nothing reorders |
 | `hybrid_weights` | object | `{'uncertainty': 0.7, 'diversity': 0.3}` | Weights for `query_strategy: hybrid`. Must sum to 1.0 |
@@ -51,6 +52,21 @@ Order items by model uncertainty
 | `vectorizer_params` | object |  | Extra keyword arguments passed to the vectorizer constructor. A YAML list for `ngram_range` is coerced to the tuple sklearn wants |
 | `verification_sample_rate` | number |  | Not read, and named at boot if set. The auto-label spot-check rate is `icl_labeling.verification.sample_rate` |
 
+## `active_pairs`
+
+Turn a pool of items into pairs for a pairwise scheme round by round, choosing each round's pairs by expected information under a Bradley-Terry fit. Keys: scheme, pairs_per_round (20), max_rounds (10), random_share (0.2), audit_rate (0.1), confident (0.95), seed, prior_weight (1)
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `audit_rate` | number | `0.1` | Share of pairs the calibrated decision model is confident about that still go to people |
+| `confident` | number | `0.95` | Model probability at which a pair counts as one it is confident about |
+| `max_rounds` | integer | `10` | Rounds before the study stops generating pairs |
+| `pairs_per_round` | integer | `20` | Pairs generated per round |
+| `prior_weight` | number | `1.0` | Weight of the decision model's answer on a pair, in judgments |
+| `random_share` | number | `0.2` | Share of each round's pairs drawn at random |
+| `scheme` | string |  | The pairwise scheme (binary mode) the pairs are judged in |
+| `seed` | integer | `0` | Seed for the random pairs |
+
 ## `adjudication`
 
 Resolve disagreements through an adjudication queue
@@ -59,6 +75,16 @@ Resolve disagreements through an adjudication queue
 |---|---|---|---|
 | `include_machine_annotators` | boolean | `False` | Let declared tools and models into the queue as participants, so a person resolves what they disagreed about. Off by default, which leaves an existing queue unchanged |
 | `min_human_annotations` | integer | `0` | How many people an item needs before it can be adjudicated, counted separately from the participant total. Zero is deliberate: several tools and no human annotator is a valid queue, because the adjudicator is the person in that design |
+| `require_fully_annotated` | boolean | `False` | Queue an item for adjudication only once it has as many annotators as the per-item cap asks for. Off by default: an item enters the queue as soon as min_annotations is met |
+
+## `agreement_metrics`
+
+Which inter-annotator agreement measures the admin pages compute
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | boolean | `True` | Set to false to turn off the Agreement panel's automatic reload |
+| `refresh_interval` | integer |  | Seconds between automatic reloads of the Agreement panel on the admin dashboard (10 or more). Unset: it loads once with the page |
 
 ## `ai_budget`
 
@@ -66,8 +92,8 @@ Cost estimate and spend cap for AI actions. The complaint about commercial platf
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `cap_usd` | number |  | Dollar ceiling for this project's AI spend. A run projected to cross it is refused BEFORE it starts rather than halted partway, so it does not leave a part-labelled dataset and a bill for it. Binds only a model Potato can price: an unpriced model logs a warning and runs, because a dollar ceiling has no dollar figure to compare against |
-| `prices` | object |  | Per-model prices, USD per million tokens, as {model_substring: [input, output]}. Merged over the built-in table and matched by the same longest-substring rule, so a family name or one dated snapshot both work. A table shipped in a release is stale the moment a vendor ships a model, and an unpriced model means cap_usd does not bind; this prices one without waiting for a release |
+| `cap_usd` | number |  | Dollar ceiling for this project's AI spend. A run projected to cross it is refused BEFORE it starts rather than halted partway, so it does not leave a part-labelled dataset and a bill for it. A run whose model has no price is refused too, since it cannot be checked against the ceiling; ai_budget.prices gives it one ([0, 0] for a model you host yourself) |
+| `prices` | object |  | Per-model prices, USD per million tokens, as {model_substring: [input, output]}. Merged over the built-in table and matched by the same longest-substring rule, so a family name or one dated snapshot both work. A table shipped in a release is stale the moment a vendor ships a model, and cap_usd refuses a model with no price; this prices one without waiting for a release |
 
 ## `ai_support`
 
@@ -103,9 +129,33 @@ Model-backed label suggestions shown alongside each item
 | `enabled` | boolean | `False` | Turn AI assistance on. Without an endpoint that starts, the boot log says so and no assistant appears |
 | `endpoint_type` | string |  | Which backend to talk to, required when ai_support is enabled: openai, openai_vision, anthropic, anthropic_vision, gemini, huggingface, ollama, ollama_vision, openrouter (or open_router), vllm, yolo. The decision models laya and systemone are refused here (they cannot write text; use them in solo_mode.labeling_models or as a labeling_engine decision source), and so are sam and sam3 |
 | `holdout` | object |  | A randomized no-assistance comparison group: a share of (annotator, item) pairs see no AI assistance at all, so /admin can report whether the assistance changed the answers |
-| `holdout.fraction` | number | `0` | Share of (annotator, item) pairs that get no AI assistance, from 0 to 1 |
+| `holdout.fraction` | number | `0` | Share of (annotator, item) pairs that get no AI assistance, from 0 to 1. Unset in a study with attention checks or gold standards, it is 0.1, so that the checks (never assisted) do not stand out; set 0 to switch it off |
 | `holdout.salt` | string | `""` | Changes which pairs are held out. Keep it fixed for the life of a study |
 | `image_key` | string |  | Item field holding the image, when the item also carries text. Without it a vision endpoint only ever sees `item_properties.text_key` |
+| `visual_ai_config` | object |  | Settings for the visual endpoint, with the same keys as ai_config (model, base_url, api_key, confidence_threshold, ...). Left out, the visual endpoint uses ai_config |
+| `visual_ai_config.api_base` | string |  | Older spelling of base_url, accepted by the openai_vision endpoint (for the visual endpoint) |
+| `visual_ai_config.api_key` | string |  | Key for a commercial endpoint. Not needed when base_url points at a self-hosted server; openai and openai_vision also read OPENAI_API_KEY from the environment (for the visual endpoint) |
+| `visual_ai_config.base_url` | string |  | An OpenAI-compatible server to use instead of the vendor's: vLLM, SGLang, LM Studio, llama.cpp, LiteLLM. Setting it also makes api_key optional, because self-hosted servers do not have one (for the visual endpoint) |
+| `visual_ai_config.classes` | array |  | Detection classes to keep, by name. Anything else the detector finds is dropped (yolo) (for the visual endpoint) |
+| `visual_ai_config.confidence_threshold` | number |  | Lowest detection score kept (for the visual endpoint) |
+| `visual_ai_config.custom_classes` | array |  | Open-vocabulary class names for a detector that accepts them, instead of its trained label set (for the visual endpoint) |
+| `visual_ai_config.default_video_fps` | number |  | Frame rate assumed when a video does not declare one (for the visual endpoint) |
+| `visual_ai_config.detail` | string | `auto` | How much of the image the model is charged for: low, high or auto (openai_vision) (for the visual endpoint) |
+| `visual_ai_config.device` | string |  | Where a local model runs: cpu, cuda, mps (for the visual endpoint) |
+| `visual_ai_config.enabled` | boolean | `True` | Read by the visual endpoints as a per-endpoint off switch, leaving the rest of ai_support in place (for the visual endpoint) |
+| `visual_ai_config.include` | object |  | Which schemes get assistants. Off by default: without it every assistant button is absent and the page renders an empty ai-help div (for the visual endpoint) |
+| `visual_ai_config.include.all` | boolean | `False` | Show assistants on every scheme. This is the switch most authors want, and nothing warns when it is missing (for the visual endpoint) |
+| `visual_ai_config.include.special_include` | object |  | Per-page, per-scheme assistant list, keyed page number -> annotation id -> list of assistant names. Use instead of include.all to show assistants on some schemes only (for the visual endpoint) |
+| `visual_ai_config.iou_threshold` | number |  | Overlap above which two detections are treated as the same object (for the visual endpoint) |
+| `visual_ai_config.json_mode` | boolean | `True` | Ask the server to constrain output to JSON. Servers without constrained decoding reject it; the endpoint notices and retries without, so this rarely needs setting (openai_vision) (for the visual endpoint) |
+| `visual_ai_config.max_frames` | integer |  | Most frames sampled from a video for one request (for the visual endpoint) |
+| `visual_ai_config.max_image_size` | integer |  | Longest edge, in pixels, an image is downscaled to before it is sent (for the visual endpoint) |
+| `visual_ai_config.max_tokens` | integer | `800` | Cap on the reply. The multi-label formats (a rationale or a keyword set for every label) need several hundred; below that the reply is cut off and the assistant renders empty (for the visual endpoint) |
+| `visual_ai_config.model` | string |  | Model name as the backend spells it (for the visual endpoint) |
+| `visual_ai_config.temperature` | number | `0.1` | Sampling temperature, 0 to 2 (for the visual endpoint) |
+| `visual_ai_config.think` | boolean | `False` | Let a reasoning model emit its thinking block. Off keeps the reply to the answer (vllm) (for the visual endpoint) |
+| `visual_ai_config.timeout` | integer |  | Seconds to wait for the model. Left out, each endpoint applies its own: 30 for openai, anthropic, gemini, huggingface, vllm and openrouter, 60 for ollama and the openai/anthropic vision endpoints, 120 for ollama_vision. There is no single default to quote here (for the visual endpoint) |
+| `visual_endpoint_type` | string |  | A second backend for image and video items, such as ollama_vision or yolo, used by the visual assistants (detection, pre-annotation, scene and keyframe help). Text items keep endpoint_type. Ignored when it names the same backend as endpoint_type |
 
 ## `analytics`
 
@@ -154,6 +204,15 @@ Read-only progress page at /progress. Shows project totals and the requesting an
 | `show_personal_progress` | boolean | `True` | Show the requesting annotator's own counts |
 | `show_project_progress` | boolean | `True` | Show project-wide totals |
 
+## `api_tokens`
+
+Personal API tokens: a script sends `Authorization: Bearer <token>` and acts as the token's owner, with the owner's role, for that request only. Users create and revoke their own at /account/tokens
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | boolean | `False` | Accept personal API tokens and serve /account/tokens and /api/tokens |
+| `max_days` | integer | `365` | Longest lifetime a new token may be given, in days. A token's default is 90 days, or this when it is shorter |
+
 ## `arena`
 
 Multi-model arena: send one prompt to several providers and collect side-by-side preferences
@@ -162,6 +221,39 @@ Multi-model arena: send one prompt to several providers and collect side-by-side
 |---|---|---|---|
 | `enabled` | boolean | `False` | Register the arena |
 | `models` | array |  | Models to fan out to. Each is endpoint_type plus model, with optional label, base_url, temperature and ai_config |
+
+## `assist_experiment`
+
+Named assistance arms, assigned by a salted hash per (annotator, item) pair, per annotator, or per block of items: [{name, weight, surfaces}], where surfaces are the AI features the arm gets (suggestion, option_sets, second_look, ...). An arm named none gets no assistance. ai_support.holdout.fraction is the two-arm case
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `adaptive` | object |  | Learn per annotator whether a surface helps, from the randomized exploration share of pairs, and give or withhold it on the other pairs. Keys: enabled, surfaces, explore (0.3), min_answers (20), margin (0.05), refit_seconds (60), per_class |
+| `adaptive.enabled` | boolean | `False` | Turn adaptive help on |
+| `adaptive.explore` | number | `0.3` | Share of pairs that keep their random arm; the policy learns from these only |
+| `adaptive.margin` | number | `0.05` | Difference in reference-match rate needed to give or withhold the surface |
+| `adaptive.min_answers` | integer | `20` | Exploration answers needed with the surface on and off before an annotator's policy acts |
+| `adaptive.per_class` | object |  | Learn and decide per label class as well: answers are filed under the item's reference label, and a pair is decided on the class the decision model predicts. Keys: enabled, scheme, min_answers (10), confident (0) |
+| `adaptive.per_class.confident` | number | `0.0` | Lowest decision-model probability at which its predicted class is used; below it the overall estimate decides |
+| `adaptive.per_class.enabled` | boolean | `False` | Turn per-class decisions on (needs decision_assist) |
+| `adaptive.per_class.min_answers` | integer | `10` | Exploration answers a class needs with the surface on and off before its own estimate is used |
+| `adaptive.per_class.scheme` | string |  | The radio, select, likert or triage scheme whose labels are the classes |
+| `adaptive.refit_seconds` | integer | `60` | Seconds between refits of the per-annotator estimates |
+| `adaptive.surfaces` | array |  | Surfaces the policy may give or withhold |
+| `arms` | array |  | The arms: a list of {name, weight, surfaces}. surfaces names the AI features an arm gets (suggestion, option_highlighting, option_sets, second_look, keywords, rationales, chat, critique, pre_annotation, rationale_check, where_to_look, code_fit, candidate_ranking, trace_locator, region_label, span_snapping, segment_proposals, segment_label_sets); an arm with no list gets every one, and an arm named none gets none |
+| `block_size` | integer | `20` | Items per block when unit is block |
+| `salt` | string |  | Mixed into the assignment hash. Fixed for a study: changing it reassigns every pair, and it is refused once any answer exists |
+| `unit` | string | `pair` | What is randomised: pair (each annotator-item pair, the default), annotator (one arm per annotator) or block (blocks of block_size items in each annotator's order, for a within-person crossover) |
+
+## `assist_policy`
+
+Where item text may go for AI assistance: data_locality local_only (a remote assistance endpoint is a startup error), redact_remote (remote calls get masked text) or any; remote_fields, the item fields a remote call may carry; escalation, the order models are tried in
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `data_locality` | string | `any` | local_only (the endpoints of ai_support, chat_support, decision_assist.source, solo_mode.labeling_models and judge_alignment.ai_support must be local: vllm, ollama or laya, a systemone server on loopback, or another server on this machine whose model has no price on record; a remote one is a startup error. Other AI features are not checked), redact_remote (remote calls get PII-masked text and only remote_fields) or any |
+| `escalation` | array |  | The order assistance is tried in: a list of {tier: decision, local_llm or remote_llm, when}. when is a condition such as 'decision.max_p < 0.8' or 'local_llm.unavailable' |
+| `remote_fields` | array |  | Item fields a remote AI call may carry when data_locality allows remote calls |
 
 ## `attention_checks`
 
@@ -316,7 +408,7 @@ Route items to annotators by the item's category, optionally gated on a qualific
 | `dynamic.update_interval_seconds` | integer | `60` | Seconds between scoring passes. The default is the difference between routing that responds within a session and routing that does not |
 | `enabled` | boolean | `False` | Turn category routing on. Also gates the qualification scoring that runs when someone finishes training |
 | `fallback` | string | `uncategorized` | What an annotator with no matching qualification is given |
-| `qualification` | object |  | How training performance becomes a per-category qualification: `source` (training, prestudy or both), `threshold` (0-1, default 0.7) and `min_questions` (default 1) |
+| `qualification` | object |  | How training performance becomes a per-category qualification: `threshold` (0-1, default 0.7) and `min_questions` (default 1). Scores come from the training phase only; `source` and `combine_method` are accepted for older configs, not used, and logged as such |
 
 ## `chat_support`
 
@@ -453,8 +545,101 @@ Versioned evaluation datasets and experiment runs, served at /datasets
 
 | Key | Type | Default | Description |
 |---|---|---|---|
+| `agents` | object |  | Named agents an experiment can call for each example, by name only: a run request names the agent and its URL, headers and keys come from here. Each entry has a type (http, openai, mcp, a2a, python or echo) and that type's settings, as in agent_proxy, plus input_key or input_template, response_fields, version, timeout_seconds, concurrency and retries. ${VAR} in a value is read from the environment |
 | `enabled` | boolean | `False` | Register the datasets surface |
 | `storage` | string | `file` | Where datasets are stored: file or sqlite. Anything else falls back to file |
+| `tool_simulations` | object |  | Named sets of simulated tools an agent run can use instead of the real ones (a run request names one with simulated_tools). Each tool has a mode: static (response or responses), llm (the judge's model answers against description and output_schema), replay (an earlier experiment's recorded answers; on_miss fail or passthrough) or passthrough (POST to url). faults make tools fail on purpose (effect error, timeout, truncate, corrupt or empty; on_call or probability), and fault_plans names sets of faults, each run as its own experiment |
+| `tools_url` | string |  | Where remote agents send simulated tool calls (this server's /datasets/api/tools, as the agent reaches it). Defaults to the server's own host and port |
+
+## `decision_assist`
+
+A decision model (Laya, OpenJev, laya-serve or hosted Jev) on the annotation page: one forward pass gives a probability for every option in a fraction of a second (Laya: about 80 ms on a laptop GPU, 270 ms on its CPU), fast enough to run while the annotator works. The second look, option sets and the reference monitor use it. A feature that acts on a probability stays off for a scheme until a calibration fitted on min_calibration_labels labelled items covers it
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `adapt` | object |  | Promote a laya-finetune checkpoint to the page's decision model when it beats the current one on held-out unassisted answers. Keys: enabled, scheme, promote (manual or auto), min_eval_labels (40) |
+| `adapt.enabled` | boolean | `False` | Turn promotion on (Laya only) |
+| `adapt.min_eval_labels` | integer | `40` | Fewest unassisted answers on untrained items before a comparison is made |
+| `adapt.promote` | string | `manual` | manual (an admin POSTs /admin/api/decision_assist/promotion) or auto (after every successful laya-finetune run) |
+| `adapt.scheme` | string |  | The radio, select or likert scheme the models are compared on |
+| `candidate_ranking` | object |  | Order candidates by the decision model: search results in the entity linker and ontology picker, and numbered chips on the likeliest antecedents in coreference. Asked in two orders and averaged. Keys: enabled, kinds, chips (3), max_candidates (52) |
+| `candidate_ranking.chips` | integer | `3` | Antecedents numbered in coreference |
+| `candidate_ranking.enabled` | boolean | `False` | Turn candidate ranking on |
+| `candidate_ranking.kinds` | array |  | Which pickers are ranked: coreference, entity, ontology |
+| `candidate_ranking.max_candidates` | integer | `52` | Most candidates ranked; the rest keep their search order after them |
+| `code_fit_check` | object |  | After a coder applies a codebook code to an excerpt, an occasional note when the calibrated model finds the excerpt does not fit the code's current definition, with Keep, Recode and Revise the definition. Fitted on the study's own coding (POST /admin/api/code_fit). The model must run on this server. Keys: enabled, threshold (0.1), min_definition_chars (40), max_rate (0.1) |
+| `code_fit_check.enabled` | boolean | `False` | Turn the code-definition check on |
+| `code_fit_check.max_rate` | number | `0.1` | Most of a coder's checks that may show a note |
+| `code_fit_check.min_definition_chars` | integer | `40` | Codes with a shorter definition are not checked |
+| `code_fit_check.threshold` | number | `0.1` | A note when the calibrated probability that the excerpt fits is below this |
+| `disagreement_explainer` | object |  | For adjudicators: the decision model's distribution on a disputed item, the sentences whose removal moves it most, and a tag (likely guideline gap, genuinely ambiguous) once calibrated. Keys: enabled, confident (0.8), unsure (0.6), top (3), max_sentences (40) |
+| `disagreement_explainer.confident` | number | `0.8` | Model top probability at which people splitting is tagged a likely guideline gap |
+| `disagreement_explainer.enabled` | boolean | `False` | Turn the explainer on |
+| `disagreement_explainer.max_sentences` | integer | `40` | Most sentences left out one at a time |
+| `disagreement_explainer.top` | integer | `3` | Sentences shown |
+| `disagreement_explainer.unsure` | number | `0.6` | Model top probability below which the item is tagged genuinely ambiguous |
+| `enabled` | boolean | `False` | Turn the decision model on |
+| `min_calibration_labels` | integer | `100` | Labelled items a scheme's calibration must have been fitted on before a feature acts on the model's probabilities for it |
+| `option_sets` | object |  | Outline a conformal set of options that holds the study's annotators' answer with probability coverage, after the first answer by default. Keys: enabled, schemes, coverage (0.9), min_options (4), show (after_answer or before), score (lac or aps), min_coverage_labels |
+| `option_sets.coverage` | number | `0.9` | How often the outlined set should hold the right answer, from 0.5 to 0.99 |
+| `option_sets.enabled` | boolean | `False` | Turn option sets on |
+| `option_sets.min_coverage_labels` | integer | `100` | Labelled items the set threshold is fitted on before sets are shown |
+| `option_sets.min_options` | integer | `4` | Fewest options a scheme needs for sets: on a two-option scheme a set of one is a suggestion |
+| `option_sets.schemes` | array |  | Schemes that get option sets (radio or select); all eligible ones by default |
+| `option_sets.score` | string | `lac` | Conformal score: lac (1 - p(label), small sets) or aps (adaptive, sizes follow difficulty more closely) |
+| `option_sets.show` | string | `after_answer` | after_answer (outline once the annotator has answered) or before |
+| `rationale_check` | object |  | A note beside a "why?" text box when the explanation contradicts the chosen label, read by the decision model from the saved explanation. The model must run on this server. Keys: enabled, pairs, model_threshold (0.8), label_threshold (0.1), min_chars (20) |
+| `rationale_check.enabled` | boolean | `False` | Turn the rationale check on |
+| `rationale_check.label_threshold` | number | `0.1` | The highest probability it may give the chosen label |
+| `rationale_check.min_chars` | integer | `20` | Shortest explanation that is checked |
+| `rationale_check.model_threshold` | number | `0.8` | How sure the model, reading only the explanation, must be of another label |
+| `rationale_check.pairs` | array |  | [{text: <text scheme>, label: <radio, select or likert scheme>}]: which box is read against which label |
+| `reference_monitor` | object |  | Admin card: each annotator's rate of confident disagreement with the fixed reference model, with an anytime-valid interval and a flag when it rises. Off for a scheme until its calibration passes the gate. Annotators see nothing. Keys: enabled, schemes, confident (0.9), implausible (0.05), alpha (0.05), min_labels (30), every (25) |
+| `reference_monitor.alpha` | number | `0.05` | Error level of the anytime-valid interval on each annotator's rate |
+| `reference_monitor.confident` | number | `0.9` | How sure the model must be of another label for an answer to count as a confident disagreement |
+| `reference_monitor.enabled` | boolean | `False` | Turn the reference monitor on |
+| `reference_monitor.every` | integer | `25` | Recompute after this many new saves |
+| `reference_monitor.implausible` | number | `0.05` | The highest probability the model may give the annotator's label for it to count |
+| `reference_monitor.min_labels` | integer | `30` | Unassisted labels an annotator needs before they can be flagged |
+| `reference_monitor.schemes` | array |  | Schemes it watches; all answerable ones by default |
+| `schemes` | array |  | Schemes the model answers (radio, select, likert, slider, triage, multiselect); all of those by default |
+| `second_look` | object |  | After the annotator answers and presses Next, ask them to look again when the calibrated model is at least model_threshold sure of another label and gives theirs under annotator_threshold. The first answer is kept. Keys: enabled, schemes, model_threshold (0.9), annotator_threshold (0.05), reveal (none, label or distribution), placebo_rate (0.03), max_rate (0.15) |
+| `second_look.annotator_threshold` | number | `0.05` | The highest probability the model may give the annotator's label |
+| `second_look.enabled` | boolean | `False` | Turn the second look on |
+| `second_look.max_rate` | number | `0.15` | Most an annotator is prompted, as a share of their answers |
+| `second_look.model_threshold` | number | `0.9` | How sure the calibrated model must be of a label other than the annotator's |
+| `second_look.placebo_rate` | number | `0.03` | Share of answers the model agrees with that get the prompt anyway, so a prompt does not mean 'you are wrong' and the effect of being asked can be measured |
+| `second_look.reveal` | string | `none` | What the prompt shows: none (only asks to look again), label (names the model's label) or distribution |
+| `second_look.schemes` | array |  | Schemes that get it (radio, select, likert, slider, triage, multiselect); all eligible ones by default |
+| `source` | object |  | The model: {endpoint_type: systemone or laya, base_url, model, calibration (a decision-calibrate run's calibration.json), api_key_env (an environment variable holding the key), timeout} |
+| `source.api_key_env` | string |  | Environment variable holding the API key (hosted Jev); the key never goes in the config |
+| `source.base_url` | string |  | The systemone server's root, e.g. http://localhost:3000 |
+| `source.calibration` | string |  | A decision-calibrate run's calibration.json, relative to task_dir |
+| `source.device` | string |  | Laya only: cpu, mps or cuda |
+| `source.endpoint_type` | string |  | systemone (hosted Jev, OpenJev, laya-serve) or laya (in-process) |
+| `source.max_options` | integer |  | Most options per question the server accepts, when it differs from the model's known limit |
+| `source.model` | string |  | Model name, e.g. openjev or jev-latest. Default convaiinnovations/laya for laya, jev-latest for systemone |
+| `source.state_key` | string | `text` | Name the item text is sent under in the request's state |
+| `source.timeout` | number | `30` | Seconds to wait for an answer |
+| `trace_locator` | object |  | After the annotator says an agent run failed, shade the steps where the first error probably is and offer bisection questions. Fitted on the study's marked first errors (POST /admin/api/trace_locator). Keys: enabled, schemes, verdict ({scheme, failed}), region_mass (0.8) |
+| `trace_locator.enabled` | boolean | `False` | Turn the first-error locator on |
+| `trace_locator.region_mass` | number | `0.8` | Share of the first-error probability the shaded steps hold |
+| `trace_locator.schemes` | array |  | process_reward schemes it helps with |
+| `trace_locator.verdict` | object |  | {scheme: <the run's outcome scheme>, failed: [labels]}: the region appears only once that scheme's saved answer is one of these |
+| `where_to_look` | object |  | For long items, mark the paragraphs the decision model finds most likely to hold evidence for a scheme's question, with a meter of how much of the document was scrolled through. Ranks, so needs no calibration. Keys: enabled, schemes, top (3), min_paragraphs (4) |
+| `where_to_look.enabled` | boolean | `False` | Turn the paragraph strip on |
+| `where_to_look.min_paragraphs` | integer | `4` | Items with fewer paragraphs (blocks split on blank lines) get no strip |
+| `where_to_look.schemes` | array |  | Schemes whose description the paragraphs are scored against |
+| `where_to_look.top` | integer | `3` | Paragraphs marked per item |
+
+## `dicomweb`
+
+DICOMweb servers volume_annotation items can name a series on (dicomweb://<server>/studies/<UID>/series/<UID>). The series is fetched with WADO-RS on first use and kept under <task_dir>/.potato/dicomweb, or dicomweb.cache_dir
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `cache_dir` | string |  | Where fetched series are kept. Default <task_dir>/.potato/dicomweb: outside the output directory, which backups copy, since the files keep their patient headers |
+| `servers` | object |  | Servers by name, each with url (the DICOMweb root) and token_env (an environment variable holding a bearer token, optional). Items name a server, never a URL |
 
 ## `diversity_ordering`
 
@@ -487,6 +672,20 @@ Embed and cluster the corpus, then serve items round-robin across clusters so an
 | `label_source` | string | `mace` | Which label colours the points: mace or majority |
 | `sample_size` | integer |  | Items sampled into the plot |
 | `umap` | object |  | UMAP projection parameters |
+
+## `evaluators`
+
+Settings for the programmatic and judge evaluators (experiments, automation rules, the pytest plugin)
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `cache` | object |  | Keep judge replies on disk and answer a repeated judge question from them. The key covers the provider, model, generation settings, the evaluator and its version, the exact prompt and a repetition index, so any change asks again |
+| `cache.enabled` | boolean | `True` | Use the judge verdict cache. On by default when the config has an output_annotation_dir or task_dir to keep it in |
+| `cache.path` | string |  | Where the cache lives, relative to task_dir. Default <output_annotation_dir>/eval_cache/judge_verdicts.sqlite |
+| `judge_panels` | object |  | Named panels of judge models, each a list of ai_support blocks (endpoint_type and ai_config). A judge preset given panel: <name> asks every member and combines their verdicts. Panels are named here, not in a run request, so a request cannot name its own endpoint or key |
+| `pii_redaction` | object |  | Mask personal data in a judge prompt before it goes to a remote model. A self-hosted endpoint (vLLM, Ollama, one on this machine) gets the text as is. Each judge call records how many of each kind were masked, never the text |
+| `pii_redaction.categories` | array |  | Which kinds to mask: email, url, ip, card, ssn, phone, handle. Default all of them |
+| `pii_redaction.enabled` | boolean | `False` | Turn masking on for judge prompts |
 
 ## `event_template`
 
@@ -675,7 +874,7 @@ Machines label the corpus and human labels calibrate and certify them. Each sour
 | `budgets` | object |  | Spending limits: `model_usd`, `human_usd` and `human_labels` |
 | `budgets.human_labels` | number |  | Most human labels the engine may request |
 | `budgets.human_usd` | number |  | Most the engine may spend on crowd work, in US dollars. Required before features.crowd_live_spend can be turned on |
-| `budgets.model_usd` | number |  | Most the engine may spend on model calls, in US dollars |
+| `budgets.model_usd` | number |  | Most the engine may spend on model calls, in US dollars. A call to a model with no price is refused while this is set; ai_budget.prices gives it one |
 | `cascade` | array |  | Source ids tried in order. An item a tier is not confident enough about goes to the next, and after the last one to a human. Defaults to the first source |
 | `contracts` | array |  | Quality targets. Each has `kind` (selective_risk, ppi, no_worse_than_human, budget_first, distributional, threshold_legacy), `schema` and `confidence` (0.9), plus the kind's own keys: `error` and `per_class` for selective_risk, `estimand`, `by` and `max_width` for ppi, `epsilon` for no_worse_than_human, `human_labels` or `human_usd` for budget_first, `max_distance` and `groups_by` for distributional, `threshold` for threshold_legacy |
 | `crowd` | object |  | Crowd recruitment for the crowd pool. Only Prolific is supported |
@@ -761,7 +960,7 @@ Same idea for a coding agent: runs the agent against a repository and streams it
 |---|---|---|---|
 | `acknowledge_untrusted_code_execution` | boolean | `False` | Required alongside sandbox_mode: trusted. Confirms you accept that annotator-editable tool calls, including arbitrary shell commands, run directly on this host as the Potato user |
 | `ai_config` | object |  | Model settings passed to the backend (model name, endpoint, API key). Server-side only: a request cannot override it, because it carries credentials |
-| `backend_type` | string | `ollama_tool_use` | Which agent backend drives the session: ollama_tool_use, anthropic_tool_use, openai_tool_use, claude_sdk |
+| `backend_type` | string | `ollama_tool_use` | Which agent backend drives the session: ollama_tool_use, anthropic_tool_use, openai_tool_use, or claude_sdk (needs the claude-agent-sdk package and sandbox_mode: trusted, since Claude Code's tools run on the host) |
 | `container_cli` | string | `docker` | Container tool to drive: docker or podman. Rootless Podman needs no root daemon |
 | `container_runtime` | string |  | Alternative container runtime, passed straight through as --runtime. Use runsc for gVisor (syscall interception in userspace) or kata for a hardware VM boundary. Unset uses the daemon default |
 | `max_turns` | integer | `50` | Stop the agent loop after this many turns |
@@ -774,7 +973,7 @@ Same idea for a coding agent: runs the agent against a repository and streams it
 | `sandbox_root` | string |  | Directory holding per-session workspace copies. Defaults to a .potato-sandboxes directory beside working_dir |
 | `sandbox_user` | string | `65534:65534` | uid:gid the sandboxed tools run as. Defaults to nobody |
 | `system_prompt` | string | `""` | Extra system prompt prepended to the agent's instructions |
-| `working_dir` | string | `.` | Repository the agent works on. Copied per session into a sandbox workspace rather than used in place, so agent edits never touch it |
+| `working_dir` | string | `.` | Repository the agent works on. In container and bubblewrap mode it is copied per session into a sandbox workspace, so agent edits never touch it; in trusted mode the agent works in it directly and its edits stay there. It may not be the task directory or contain it, overlap the annotation output, or contain the config file: the server refuses to start, since an annotator can read any workspace file back through the agent's Read tool. The default, '.', is the task directory, so set it (e.g. ./workspace) |
 
 ## `login`
 
@@ -892,6 +1091,28 @@ Train models on the study's annotations from the admin Training page, and option
 | `writeback.min_confidence` | number | `0.0` | Predictions below this confidence are not published |
 | `writeback.schemas` | array |  | Schemes whose predictions are published |
 
+## `monai_label`
+
+MONAI Label servers a volume_annotation scheme's prefill_model can start items from, and the loop that sends them the study's images and finished labels, starts training, and lets the model pick the next item. Run them on a trusted network: MONAI Label has no authentication of its own beyond an optional token
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `loop` | object |  | Send each volume item's image (a fresh NIfTI header, never the source file) and its final label to a MONAI Label server, train its model every train_after labels, and, with strategy, let its active-learning strategy choose the next item. Network work runs in a background thread; GET /admin/api/monai_label shows what was sent and what failed. CLI: potato monai-label push-images\|push-labels\|train\|status |
+| `loop.consensus` | string | `majority` | How several answers become one label: majority (per voxel) or staple (needs three answers; fewer fall back to majority) |
+| `loop.min_annotators` | integer |  | Answers an item needs before its label is sent. Default: num_annotators_per_item, or 1 when that is unlimited |
+| `loop.model` | string |  | The MONAI Label model whose label values the labels use and which training runs |
+| `loop.push_images_on_start` | boolean | `False` | Queue every item's image for upload when the server starts. Off by default; potato monai-label push-images does it by hand, and an item's image is always sent before its first label |
+| `loop.schema` | string |  | The volume_annotation scheme whose answers are sent. Needed only when the config has more than one |
+| `loop.server` | string |  | The server, named under monai_label.servers |
+| `loop.strategy` | string |  | A MONAI Label active-learning strategy (random, first, epistemic, ...) that picks each annotator's next item. Needs assignment_strategy: active_learning; on any error the normal order is used |
+| `loop.strategy_params` | object |  | Request body for POST /activelearning/<strategy> |
+| `loop.strategy_timeout` | number | `2.0` | Seconds to wait for the strategy's answer before using the normal order |
+| `loop.timeout` | number | `120.0` | Seconds to wait for an image or label upload |
+| `loop.train_after` | integer | `0` | Start training after this many labels are sent (new or changed). 0 leaves training to potato monai-label train and the admin endpoint |
+| `loop.train_params` | object |  | Request body for POST /train/<model> (max_epochs, ...) |
+| `loop.trigger` | string | `fully_annotated` | When a label is final: fully_annotated (min_annotators people have answered; one answer is sent as is, several as their majority) or adjudicated (an adjudicator decided it). An adjudicated decision is always preferred, and an item waiting for adjudication is held |
+| `servers` | object |  | Servers by name, each with url (http or https) and token_env (an environment variable holding a bearer token, optional) |
+
 ## `notifications`
 
 Messages for scheduled sessions: channels (log, smtp, twilio, prolific), base_url, dry_run, contact consent and templates. Credentials come from environment variables only
@@ -913,6 +1134,16 @@ Pocket Mode: the phone-sized annotation surface at /pocket, served as a PWA with
 | `auto_redirect` | boolean | `True` | Send phones and tablets that open /annotate to /pocket, when every scheme in the task is touch-capable. `?desktop=1` opts back out |
 | `batch_size` | integer | `25` | Items per batch request, which is also the offline queue depth. Clamped to 1-200 |
 | `enabled` | boolean | `False` | Register the /pocket surface |
+
+## `pre_annotation`
+
+Seed annotations to show as a starting point for each item
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `allow_modification` | boolean | `True` | Let annotators change a pre-filled answer. When false, pre-filled radio, multiselect, text, likert, slider and number answers are read-only and the server refuses a save that changes them |
+| `highlight_low_confidence` | number |  | Mark pre-filled answers whose confidence is below this number (0 to 1). Unset: nothing is marked |
+| `show_confidence` | boolean | `False` | Show the model's confidence next to each pre-filled answer |
 
 ## `prior_answers`
 
@@ -938,6 +1169,10 @@ Live IRT. Fits item difficulty and annotator ability as labels arrive, so labels
 | `include_machine_annotators` | boolean | `False` | Score declared machine raters alongside people. Off by default so an existing study's estimates do not move when a machine annotator is declared. On, the model fits an ability per annotation tool and a difficulty per item from disagreement alone, with no gold labels -- but tools sharing a reference database make correlated errors, which inflates the apparent ability of the majority cluster |
 | `min_annotators_per_item` | integer | `2` | Floor before an item may be stopped early, however confident the posterior |
 | `min_observations` | integer | `20` | Cold-start gate: routing falls back to random until this many labels exist, so early assignments build the overlap the model needs |
+| `model_prior` | object |  | Start each item at a calibrated decision model's probabilities instead of the class prior, so clear items can resolve with fewer people. A label that disagrees with the model always needs min_annotators_per_item. Keys: source (decision_assist), floor_rate (0.1), min_annotators (1) |
+| `model_prior.floor_rate` | number | `0.1` | Share of items (by hash) that get no prior and the usual rule |
+| `model_prior.min_annotators` | integer | `1` | Fewest labels an item with an agreeing confident prior can resolve on |
+| `model_prior.source` | string | `decision_assist` | Where the prior comes from: decision_assist |
 | `refit_interval` | integer | `5` | Refit once this many new labels have arrived since the last fit |
 | `schema` | string |  | Scheme the model scores. Defaults to the first radio or likert scheme |
 
@@ -950,6 +1185,20 @@ Qualitative data analysis mode. Turning it on moves the defaults for memos, the 
 | `codebook` | object |  | QDA codebook settings. `mode` (default open) sets the codebook mode under QDA mode; codebook_mode and codebook.mode take precedence over it. `enabled` is informational, reported by /qda/status and read by nothing else. Sub-keys of qda_mode are not recursed into, so an unrecognized block is carried through for forward compatibility -- and a typo passes silently |
 | `enabled` | boolean | `False` | Master switch for QDA mode |
 | `memos` | object |  | Whether the Notes sidebar starts open under QDA mode: it does when `enabled` and `show_sidebar_by_default` (both default true) are both true. It does not switch memos on or off; annotation_ui.memos does |
+
+## `region_labels`
+
+A label chip preselected for a drawn region when a CLIP classifier fitted on the study's labelled regions is confident, and a gate that queues a critique's wrong-label flag only when the classifier agrees. Keys: enabled, schemes, confident (0.9), critique_below (0.2), min_labels (100), model, context_ratio
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `confident` | number | `0.9` | Calibrated probability at which the chip is preselected |
+| `context_ratio` | number | `0.1` | Context added around a region's box when it is cropped |
+| `critique_below` | number | `0.2` | A wrong_label critique flag is queued only when the classifier gives the drawn label less than this |
+| `enabled` | boolean | `False` | Turn region label chips on |
+| `min_labels` | integer | `100` | Labelled regions the classifier must be fitted on |
+| `model` | string | `clip-ViT-B-32` | sentence-transformers CLIP model for the crop embeddings |
+| `schemes` | array |  | image_annotation schemes |
 
 ## `review_mode`
 
@@ -1011,6 +1260,36 @@ Full-text search over loaded items, backed by SQLite FTS5. Admin search is read-
 | `enabled` | boolean | `True` | Build the search index at startup |
 | `max_instances` | integer | `100000` | Ceiling on how many instances are indexed |
 
+## `security_headers`
+
+HTTP security headers set by Potato itself, for a server reached directly or behind a proxy that does not set them. Annotation pages stay frameable for crowd platforms
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | boolean | `False` | Add X-Content-Type-Options: nosniff and Referrer-Policy to every response, and Strict-Transport-Security to responses served over HTTPS |
+| `hsts_include_subdomains` | boolean | `False` | Add includeSubDomains to the HSTS header. Only when every subdomain of the host serves HTTPS |
+| `hsts_max_age` | integer | `31536000` | Strict-Transport-Security max-age in seconds; 0 sends no HSTS header |
+| `https_redirect` | boolean | `False` | Redirect plain-HTTP requests to HTTPS (308, keeping the method). /health and /admin/health stay on HTTP for load-balancer probes. Behind a proxy that terminates TLS, set POTATO_PROXY_FIX=1 so Potato reads X-Forwarded-Proto; without it every request looks like HTTP and is redirected forever |
+| `redirect_host` | string |  | Host the HTTPS redirect sends browsers to (e.g. potato.example.org). Unset, Flask's SERVER_NAME, else the request's own Host header, which the client chooses |
+| `referrer_policy` | string | `strict-origin-when-cross-origin` | Value of the Referrer-Policy header |
+
+## `segment_proposals`
+
+Ghost segments where voice-activity detection or diarization found speech, for audio_annotation and video_annotation schemes, computed on this server for local media. Keys: enabled, schemes, source (vad or diarization), min_seconds (0.4), label_sets
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | boolean | `False` | Turn segment proposals on |
+| `label_sets` | object |  | For each proposed segment, a conformal set of likely labels from its words: a local Whisper transcript scored by the decision model, with a threshold fitted on the study's labelled segments (POST /admin/api/segment_label_sets). Offered as Add-as buttons, never applied. Keys: enabled, coverage (0.9), min_labels (30), asr_model (base), language |
+| `label_sets.asr_model` | string | `base` | Whisper model for the transcript (a size name or a CTranslate2 directory) |
+| `label_sets.coverage` | number | `0.9` | How often the set should hold the annotator's label |
+| `label_sets.enabled` | boolean | `False` | Turn label sets on (needs a local decision_assist model) |
+| `label_sets.language` | string |  | Language code for the transcript; detected when unset |
+| `label_sets.min_labels` | integer | `30` | Labelled segments with words the fit must use before sets are shown |
+| `min_seconds` | number | `0.4` | Shortest segment offered |
+| `schemes` | array |  | audio_annotation or video_annotation schemes |
+| `source` | string | `vad` | vad (Silero) or diarization (sherpa-onnx, with speakers) |
+
 ## `sessions`
 
 Group items into sessions by session_id or thread_id and score the whole session at /sessions. Schemes opt in with `session_level: true`
@@ -1032,7 +1311,7 @@ Single-coder loop. An LLM labels the corpus, you review where it is least sure, 
 | `cache.enabled` | boolean | `True` | Reuse the stored reply for a labeling call with the same model, temperature, prompt, item and response schema. Turn off to measure run-to-run variation |
 | `confidence_routing` | object |  | Where an item goes by confidence band: auto-accept, review, or human |
 | `confusion_analysis` | object |  | Confusion-pair analysis over model-versus-human disagreements |
-| `edge_case_rules` | object |  | Rules distilled from your corrections and applied before the model |
+| `edge_case_rules` | object |  | Edge-case rules the model writes when its confidence on an item is below confidence_threshold; reviewed on the rule review page |
 | `embedding` | object |  | Embedder for diversity and textbox similarity; `model_name` defaults to all-MiniLM-L6-v2 |
 | `enabled` | boolean | `False` | Turn solo mode on |
 | `gold` | object |  | Items with known answers for scoring prompt versions: file (JSON, JSONL, CSV or TSV inside the project), id_key (id), label_key (label), and text_key for items outside the corpus |
@@ -1047,9 +1326,10 @@ Single-coder loop. An LLM labels the corpus, you review where it is least sure, 
 | `jury.models` | array |  | Two or more endpoints, in the same shape as labeling_models |
 | `labeling_functions` | object |  | Programmatic labeling functions run alongside the model |
 | `labeling_models` | array |  | Endpoints that label the corpus. Each is endpoint_type plus model, and optionally api_key, base_url, max_tokens, temperature, think, timeout. A decision model (endpoint_type systemone or laya) labels radio, select, likert and slider schemes in one pass and needs a generative model under revision_models |
-| `prompt_optimization` | object |  | Automatic prompt search: enabled (true), find_smallest_model, target_accuracy (0.85), optimization_interval_seconds, and the accuracy/length/consistency weights |
+| `owner` | string |  | Username of the one person who runs the study. Only this account, an admin, or a request from the server's own machine may use solo mode; unset, only the last two. The name is reserved: issue the account with POST /admin/create_reset_token |
+| `prompt_optimization` | object |  | Prompt optimization, run only through POST /solo/api/optimize-prompt: enabled (true; false makes that route refuse) and target_accuracy (0.85). find_smallest_model, optimization_interval_seconds and the accuracy/length/consistency weights are accepted but have no effect |
 | `refinement_loop` | object |  | The automatic refine-evaluate-keep cycle over the labeling prompt |
-| `refinement_loop.auto_apply_suggestions` | boolean |  | Adopt a winning candidate prompt without asking |
+| `refinement_loop.auto_apply_suggestions` | boolean |  | Apply the loop's suggestions without asking. When false, they wait on the solo status page for Approve or Reject |
 | `refinement_loop.dry_run` | boolean |  | Score candidates but never adopt one |
 | `refinement_loop.enabled` | boolean |  | Run the refinement cycle |
 | `refinement_loop.max_cycles` | integer |  | Cycles before the loop stops |
@@ -1063,6 +1343,17 @@ Single-coder loop. An LLM labels the corpus, you review where it is least sure, 
 | `suggestions.minimum_blind_sample` | integer | `20` | Blind comparisons needed before the handoff to the LLM reads blind agreement. Under after_label and blind_sample the handoff waits for them |
 | `thresholds` | object |  | The stopping and agreement thresholds -- including end_human_annotation_agreement (0.90) and minimum_validation_sample (50) -- plus the per-scheme-type match tolerances |
 | `uncertainty` | object |  | How model uncertainty is estimated: `strategy` (direct_confidence, direct_uncertainty, token_entropy, sampling_diversity) and a `sampling_diversity` block |
+
+## `span_snapping`
+
+Snap a dragged span's edges to the nearest likely token boundary from the scheme's newest hf-token-classification run; Undo and Alt skip it. Keys: enabled, schemes, threshold (0.8), max_tokens (2)
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | boolean | `False` | Turn span snapping on |
+| `max_tokens` | integer | `2` | How far an edge may move, in tokens |
+| `schemes` | array |  | span schemes |
+| `threshold` | number | `0.8` | How likely a boundary must be |
 
 ## `text_as_image`
 
@@ -1101,8 +1392,18 @@ Accept agent traces posted to /api/traces/*
 | `api_key` | string |  | Shared secret for the trace webhooks, accepted as either Authorization: Bearer or X-API-Key |
 | `enabled` | boolean | `False` | Register the trace webhook endpoints |
 | `notify_annotators` | boolean |  | Push newly ingested traces to connected annotators |
+| `pii_redaction` | object |  | Mask personal data in an ingested trace before it is stored, so annotators and the saved files see [EMAIL], [PHONE] and so on. Off by default: a task that judges how an agent handles personal data needs to see it |
+| `pii_redaction.categories` | array |  | Which kinds to mask: email, url, ip, card, ssn, phone, handle. Default all of them |
+| `pii_redaction.enabled` | boolean | `False` | Turn masking on for ingested traces |
+| `pull` | object |  | Services POST /api/traces/pull can fetch a time window of traces from: phoenix (Arize Phoenix) and logfire (Pydantic Logfire). The URL and the credential's environment variable come only from here |
+| `pull.logfire` | object |  | The Logfire query API: url (https://logfire-us.pydantic.dev or -eu), and token_env, the variable holding a read token (default LOGFIRE_READ_TOKEN) |
+| `pull.logfire.token_env` | string | `LOGFIRE_READ_TOKEN` | Environment variable holding a Logfire read token |
+| `pull.logfire.url` | string |  | The Logfire query API's base URL |
+| `pull.phoenix` | object |  | The Phoenix server: url, and api_key_env (default PHOENIX_API_KEY) |
+| `pull.phoenix.api_key_env` | string | `PHOENIX_API_KEY` | Environment variable holding the Phoenix API key, sent as a bearer token |
+| `pull.phoenix.url` | string |  | The Phoenix server's base URL (http or https) |
 | `sources` | array |  | Upstream trace sources to poll |
-| `writeback` | object |  | Send each ingested trace's merged answers back to Langfuse (as scores) or LangSmith (as feedback), with the annotator count and agreement |
+| `writeback` | object |  | Send each ingested trace's merged answers back to Langfuse (as scores), LangSmith (as feedback) or an OTel collector (as gen_ai.evaluation.result records), with the annotator count and agreement |
 | `writeback.langfuse` | object |  | Langfuse host and the environment variables holding its keys. The host and keys default to a configured langfuse source's |
 | `writeback.langfuse.host` | string | `https://cloud.langfuse.com` | Langfuse base URL |
 | `writeback.langfuse.public_key_env` | string | `LANGFUSE_PUBLIC_KEY` | Environment variable holding the Langfuse public key |
@@ -1112,6 +1413,9 @@ Accept agent traces posted to /api/traces/*
 | `writeback.langsmith.api_key_env` | string | `LANGSMITH_API_KEY` | Environment variable holding the LangSmith API key |
 | `writeback.langsmith.api_url` | string | `https://api.smith.langchain.com` | LangSmith API base URL |
 | `writeback.min_annotators` | integer |  | Annotators a trace needs before it is sent. Defaults to the study's per-item cap, or 2 when there is none |
+| `writeback.otel` | object |  | Send verdicts on traces that came in over OTLP back to an OpenTelemetry collector, as gen_ai.evaluation.result log records on the trace's root span |
+| `writeback.otel.endpoint` | string |  | The collector's OTLP/HTTP base URL; records go to <endpoint>/v1/logs. Without it, OTel traces are not written back |
+| `writeback.otel.headers_env` | string | `OTEL_EXPORTER_OTLP_HEADERS` | Environment variable holding the collector's headers as key=value pairs separated by commas, as OTEL_EXPORTER_OTLP_HEADERS does |
 | `writeback.score_prefix` | string | `potato` | Scores are named <score_prefix>.<scheme name> |
 | `writeback.trigger` | string | `fully_annotated` | When to send: fully_annotated (once min_annotators have answered) or adjudicated (only after an adjudication decision). An adjudication is sent in either mode |
 
@@ -1164,6 +1468,474 @@ Interface language code
 
 | Key | Type | Default | Description |
 |---|---|---|---|
+| `admin_action_failed` | string | `{action} failed: {error}` | Error toast when a toast's action (such as Undo) fails; {action} is the action's label |
+| `admin_agr_failed` | string | `Agreement could not be computed: {error}. The full report at /admin/iaa may say more.` | Message in the Overview Agreement panel when agreement could not be computed; {error} is the server's reason |
+| `admin_agr_no_overlap` | string | `No item has two or more annotators yet, so there is nothing to compare. Agreement appears here once items are annotated by more than one person.` | Empty state of the Overview Agreement panel when no item has two or more annotators |
+| `admin_agr_no_schemes` | string | `This task has no annotation schemes to compare.` | Empty state of the Overview Agreement panel when the task has no annotation schemes |
+| `admin_agr_not_computable` | string | `Not computable yet` | Placeholder in the Overview Agreement table's Measure column when a schema has no computable measure yet |
+| `admin_agr_th_measure` | string | `Measure` | Column header for the agreement measure in the Overview Agreement table |
+| `admin_agr_th_schema` | string | `Schema` | Column header for the schema name in the Overview Agreement table |
+| `admin_agreement_full_report` | string | `Full report →` | Link from the Overview Agreement panel to the full inter-annotator agreement report |
+| `admin_agreement_heading` | string | `Agreement` | Heading of the Agreement panel on the admin dashboard's Overview tab |
+| `admin_agreement_refresh_every` | string | `Updates every {n} s` | Note beside the Overview Agreement heading giving the refresh interval in seconds, before the first refresh |
+| `admin_agreement_updated` | string | `Updated {time} · every {n} s` | Note beside the Overview Agreement heading after each refresh: the time of the last load and the refresh interval in seconds |
+| `admin_ai_assisted` | string | `Assisted` | Row label for answers given with AI assistance in the AI influence table |
+| `admin_ai_failed` | string | `Could not load the comparison: {error}` | Error on the AI influence and Assistance arms tabs when they fail to load |
+| `admin_ai_heading` | string | `Did AI assistance change the answers?` | Heading of the admin AI influence tab's introduction card |
+| `admin_ai_held_out` | string | `Held out` | Row label for held-out answers given without AI assistance in the AI influence table |
+| `admin_ai_help` | string | `A random share of each annotator's items ({name}) showed no AI assistance. Each scheme compares those answers with the assisted ones: how often they match the model's own answer, how often they match gold where there is one, and how much annotators agree within each group. Higher model agreement with assistance, without higher gold accuracy, is the signature of anchoring.` | Introduction paragraph of the admin AI influence tab; {name} is the config key, shown as code |
+| `admin_ai_matched_less` | string | `Assisted answers matched the model {d} points less often than held-out ones.` | Summary under an AI influence table when assisted answers matched the model less often, without an interval |
+| `admin_ai_matched_less_ci` | string | `Assisted answers matched the model {d} points less often than held-out ones (95% interval {lo} to {hi} points).` | Summary under an AI influence table when assisted answers matched the model less often, with a 95% interval |
+| `admin_ai_matched_more` | string | `Assisted answers matched the model {d} points more often than held-out ones.` | Summary under an AI influence table when assisted answers matched the model more often, without an interval |
+| `admin_ai_matched_more_ci` | string | `Assisted answers matched the model {d} points more often than held-out ones (95% interval {lo} to {hi} points).` | Summary under an AI influence table when assisted answers matched the model more often, with a 95% interval |
+| `admin_ai_no_schemes` | string | `No radio, multiselect, likert or select scheme to compare.` | Empty state of the AI influence tab when no scheme can be compared |
+| `admin_ai_th_alpha` | string | `Alpha within group` | Column header for Krippendorff's alpha within each group in the AI influence table |
+| `admin_ai_th_answers` | string | `Answers` | Column header for the answer count in the AI influence and Assistance arms tables |
+| `admin_ai_th_group` | string | `Group` | Column header for the assisted/held-out group in the AI influence table |
+| `admin_ai_th_match_gold` | string | `Match gold` | Column header for gold accuracy in the AI influence table |
+| `admin_ai_th_match_model` | string | `Match the model` | Column header for the share of answers matching the model, in the AI influence and Assistance arms tables |
+| `admin_arms_heading` | string | `Which kind of assistance helped?` | Heading of the admin Assistance arms tab's introduction card |
+| `admin_arms_help` | string | `Each annotator's items are split into the arms of {name}. For each scheme the arms are compared on how often answers match the decision model, separately for items where the model agreed with the unassisted majority and items where it did not, and on accuracy against that majority. Matching the model more only where it is right is help; matching it more where it is wrong is over-reliance.` | Introduction paragraph of the admin Assistance arms tab; {name} is the config key, shown as code |
+| `admin_arms_no_schemes` | string | `No radio, select, likert, slider or triage scheme to compare.` | Empty state of the Assistance arms tab when no scheme can be compared |
+| `admin_arms_pts` | string | `{d} pts` | Difference in percentage points in the Assistance arms table's Model match vs none column |
+| `admin_arms_reference_note` | string | `{n_ref} items have an unassisted majority to judge the model by; {n_model} have a model answer.` | Note under each Assistance arms table: items with an unassisted majority and items with a model answer |
+| `admin_arms_second_look` | string | `{prompts} prompts, {placebo} placebo, {changes} changed; flip precision {precision}` | Second-look counts in the Assistance arms table; {precision} is the formatted flip precision |
+| `admin_arms_th_arm` | string | `Arm` | Column header for the experiment arm in the Assistance arms table |
+| `admin_arms_th_match_majority` | string | `Match unassisted majority` | Column header for agreement with the unassisted majority in the Assistance arms table |
+| `admin_arms_th_second_look` | string | `Second look` | Column header for the second-look prompt counts in the Assistance arms table |
+| `admin_arms_th_vs_none` | string | `Model match vs none` | Column header for the difference in model agreement against the no-assistance arm |
+| `admin_arms_th_when_right` | string | `…when the model was right` | Column header for model agreement on items where the model was right, in the Assistance arms table |
+| `admin_arms_th_when_wrong` | string | `…when it was wrong` | Column header for model agreement on items where the model was wrong, in the Assistance arms table |
+| `admin_au_n_synthetic` | string | `{n} synthetic` | Automation cell in the Authenticity table: number of synthetic (untrusted) events |
+| `admin_au_no_data` | string | `No authenticity data recorded yet.` | Empty state of the Authenticity panel |
+| `admin_au_phase_page` | string | `survey / training page` | Where a flagged Authenticity record came from when it was a survey or training page rather than an instance |
+| `admin_au_th_automation` | string | `Automation` | Column header for automation signals in the Authenticity table |
+| `admin_au_th_ext_pastes` | string | `Ext. Pastes` | Column header for pastes from outside the page in the Authenticity table |
+| `admin_au_th_item_copies` | string | `Item Copies` | Column header for copies of the item text in the Authenticity table |
+| `admin_au_th_left_page` | string | `Left Page` | Column header for times the annotator left the page in the Authenticity table |
+| `admin_au_th_no_paradata` | string | `No Paradata` | Column header for items without paradata in the Authenticity table |
+| `admin_au_th_time_away` | string | `Time Away` | Column header for the share of time away from the page in the Authenticity table |
+| `admin_beh_accept_rate` | string | `Accept Rate` | Stat label for the AI acceptance rate in the Behavioral AI Assistance Usage card |
+| `admin_beh_accepted` | string | `Accepted` | Stat label for accepted AI suggestions in the Behavioral AI Assistance Usage card |
+| `admin_beh_ai_requests` | string | `AI requests` | Label of the AI request count in the Behavioral tab summary |
+| `admin_beh_ai_requests_sub` | string | `AI assistance requests` | Sub-line under the Behavioral AI request count |
+| `admin_beh_avg_decision_time` | string | `Avg Decision Time` | Stat label for the average time to accept or reject an AI suggestion |
+| `admin_beh_avg_time` | string | `Avg time` | Label of the average time per instance in the Behavioral tab summary |
+| `admin_beh_avg_time_sub` | string | `per instance` | Sub-line under the Behavioral average time |
+| `admin_beh_change_sources` | string | `Change Sources` | Heading of the change source list in the Behavioral Quality Indicators card |
+| `admin_beh_changes` | string | `Annotation changes` | Label of the annotation change count in the Behavioral tab summary |
+| `admin_beh_changes_sub` | string | `label modifications` | Sub-line under the Behavioral annotation change count |
+| `admin_beh_fast_items` | string | `Annotators with fast items (<5s)` | Stat label for the share of annotators with items done in under five seconds, in the Quality Indicators card |
+| `admin_beh_high_suspicion` | string | `High Suspicion Users` | Stat label for the count of high-suspicion users in the Behavioral Quality Indicators card |
+| `admin_beh_instances_sub` | string | `tracked annotation sessions` | Sub-line under the Behavioral instance count |
+| `admin_beh_interaction_types` | string | `Interaction Types` | Heading of the interaction type list in the Behavioral Quality Indicators card |
+| `admin_beh_interactions_partial` | string | `clicks, focus, navigation · over {logged} of {total} instances` | Sub-line under the Behavioral interaction count when only some instances have an interaction log |
+| `admin_beh_interactions_sub` | string | `clicks, focus, navigation` | Sub-line under the Behavioral interaction count, listing what counts as an interaction |
+| `admin_beh_low_interaction` | string | `Low Interaction Rate` | Stat label for the low-interaction rate in the Behavioral Quality Indicators card |
+| `admin_beh_no_ai` | string | `No AI assistance usage recorded yet.` | Empty state of the Behavioral AI Assistance Usage card |
+| `admin_beh_no_change` | string | `No Change Rate` | Stat label for the no-change rate in the Behavioral Quality Indicators card |
+| `admin_beh_no_log_title` | string | `No interaction log for this annotator: imported or seeded annotations` | Tooltip of a not recorded cell in the Behavioral per-user table |
+| `admin_beh_not_recorded` | string | `Not recorded` | Value of the Behavioral interaction figure when no interaction log exists |
+| `admin_beh_not_recorded_cell` | string | `not recorded` | Interactions cell in the Behavioral per-user table when the annotator has no interaction log |
+| `admin_beh_not_recorded_sub` | string | `these annotations were imported or seeded without an interaction log` | Sub-line explaining why interactions were not recorded, in the Behavioral summary |
+| `admin_beh_rejected` | string | `Rejected` | Stat label for rejected AI suggestions in the Behavioral AI Assistance Usage card |
+| `admin_beh_total_requests` | string | `Total Requests` | Stat label for total AI requests in the Behavioral AI Assistance Usage card |
+| `admin_beh_users` | string | `Users with data` | Label of the user count in the Behavioral tab summary |
+| `admin_beh_users_sub` | string | `with behavioral tracking` | Sub-line under the Behavioral user count |
+| `admin_btn_refresh` | string | `Refresh` | Refresh button on the admin Instances tab |
+| `admin_btn_refresh_data` | string | `Refresh Data` | Refresh button on the Annotators, Questions, Devices, Behavioral and Crowdsourcing tabs of the admin dashboard |
+| `admin_bws_annotations` | string | `BWS Annotations` | Card label for the number of BWS annotations on the BWS Scoring tab |
+| `admin_bws_click_generate` | string | `Click "Generate Scores" to compute BWS scores` | Empty-state row of the BWS scores table before scores have been generated |
+| `admin_bws_help` | string | `Compute item scores from best-worst annotations. Counting is the default method (no dependencies). Bradley-Terry and Plackett-Luce require the {name} package.` | Help paragraph on the admin BWS Scoring tab; {name} is the Python package name, shown as code |
+| `admin_bws_loading` | string | `Loading BWS scoring data...` | Placeholder on the admin BWS Scoring tab while its summary loads |
+| `admin_bws_pool_items` | string | `Pool Items` | Card label for the number of pool items on the BWS Scoring tab |
+| `admin_bws_scoring_method` | string | `Scoring Method` | Card label for the scoring method on the BWS Scoring tab |
+| `admin_bws_unavailable` | string | `BWS scoring not available.` | Message on the BWS Scoring tab when scoring is not available |
+| `admin_cfg_limit_invalid` | string | `{label}: enter a number of 1 or more, or tick "{no_limit}".` | Error toast when a cap in the Configuration form is not a number of 1 or more; {no_limit} is the checkbox label |
+| `admin_cfg_user_limit_locked` | string | `Set by {name} in the config, which overrides this field. Change one annotator's limit on the Annotators tab, or remove the quota default and restart.` | Note under the per-user limit field in the admin Configuration form when per_annotator_quota.default sets it; {name} is the config key, shown as code |
+| `admin_codes_agree_failed` | string | `Could not load agreement: {error}` | Error in the agreement-by-code section when it fails to load |
+| `admin_codes_agree_heading` | string | `Agreement by code` | Heading (and table caption) of the agreement-by-code section on the admin Codes tab |
+| `admin_codes_agree_help` | string | `Each code is scored over the items two or more coders saved. A span code's units are characters; a whole-item code's units are items. κ is Cohen's kappa averaged over coder pairs, α is Krippendorff's alpha over all coders, and overlap is the share of characters (or items) either coder coded that both coded. Percent agreement counts uncoded text as agreement, so it runs high for a code that covers little of the text.` | Explanation under the agreement-by-code heading on the admin Codes tab of how each measure is computed |
+| `admin_codes_agree_no_codes` | string | `No code applied on the shared items yet.` | Empty state of the agreement-by-code table when no code was applied on the shared items |
+| `admin_codes_agree_none` | string | `No item has been saved by two coders yet, so there is nothing to compare.` | Note in the agreement-by-code section when no item has been saved by two coders |
+| `admin_codes_agree_note_all_one` | string | `{n} item saved by two or more of the coders.` | Note above the agreement-by-code table across all coders when one item was compared |
+| `admin_codes_agree_note_all_other` | string | `{n} items saved by two or more of the coders.` | Note above the agreement-by-code table across all coders when several items were compared |
+| `admin_codes_agree_note_pair_one` | string | `{n} item saved by two or more of {a} and {b}.` | Note above the agreement-by-code table when two coders are picked and one item was compared |
+| `admin_codes_agree_note_pair_other` | string | `{n} items saved by two or more of {a} and {b}.` | Note above the agreement-by-code table when two coders are picked and several items were compared |
+| `admin_codes_all_coders` | string | `All coders` | Option of the admin Codes tab's coder pickers that includes every coder |
+| `admin_codes_all_schemes` | string | `All schemes` | Option of the admin Codes tab's scheme picker that includes every scheme |
+| `admin_codes_applied` | string | `applied` | Cell value in the whole-item code table when the coder applied the code |
+| `admin_codes_attribute_label` | string | `Attribute` | Label of the attribute box in the crosstab section of the admin Codes tab |
+| `admin_codes_attribute_placeholder` | string | `e.g. site` | Placeholder of the attribute box in the crosstab section of the admin Codes tab |
+| `admin_codes_btn_compare` | string | `Compare` | Button that runs the two-coder comparison on the admin Codes tab |
+| `admin_codes_btn_show` | string | `Show` | Button that shows the crosstab, and the per-row button that opens one item in the comparison, on the admin Codes tab |
+| `admin_codes_cell_title_one` | string | `{row} and {col}: {n} item, {pct}% of {row}` | Tooltip of a co-occurrence matrix cell counting one item |
+| `admin_codes_cell_title_other` | string | `{row} and {col}: {n} items, {pct}% of {row}` | Tooltip of a co-occurrence matrix cell counting several items |
+| `admin_codes_coder_a` | string | `Coder A` | Label of the first coder picker in the agreement and comparison sections of the admin Codes tab |
+| `admin_codes_coder_b` | string | `Coder B` | Label of the second coder picker in the agreement and comparison sections of the admin Codes tab |
+| `admin_codes_compare_caption` | string | `Items both coders saved` | Screen-reader caption of the two-coder comparison table |
+| `admin_codes_compare_counts` | string | `{both} both, {n_a} {a} only, {n_b} {b} only` | Per-code character counts in the one-item comparison detail: coded by both, by the first coder only, by the second only |
+| `admin_codes_compare_failed` | string | `Could not compare: {error}` | Note in the compare-two-coders section when the comparison fails to load |
+| `admin_codes_compare_heading` | string | `Compare two coders` | Heading of the compare-two-coders section on the admin Codes tab |
+| `admin_codes_compare_hint` | string | `Pick two coders to list the items they both saved, most different first.` | Initial note of the compare-two-coders section on the admin Codes tab |
+| `admin_codes_compare_none` | string | `{a} and {b} have not both saved any item.` | Note in the compare-two-coders section when the two coders share no item |
+| `admin_codes_compare_note_one` | string | `{n} item saved by both. Characters coded by one coder only, most first.` | Note above the two-coder comparison table when the coders share one item |
+| `admin_codes_compare_note_other` | string | `{n} items saved by both. Characters coded by one coder only, most first.` | Note above the two-coder comparison table when the coders share several items |
+| `admin_codes_cooc_caption` | string | `Code co-occurrence` | Screen-reader caption of the co-occurrence matrix |
+| `admin_codes_cooc_diagonal` | string | `The diagonal is each code's own item count.` | Last sentence of the co-occurrence note, explaining the diagonal |
+| `admin_codes_cooc_failed` | string | `Could not load co-occurrence: {error}` | Error in the co-occurrence section when it fails to load |
+| `admin_codes_cooc_heading` | string | `Co-occurrence` | Heading of the co-occurrence section on the admin Codes tab |
+| `admin_codes_cooc_mode_aria` | string | `Co-occurrence mode` | Accessible name of the co-occurrence mode toggle on the admin Codes tab |
+| `admin_codes_cooc_n_one` | string | `{n} item with codes.` | First sentence of the note above the co-occurrence matrix when one item has codes |
+| `admin_codes_cooc_n_other` | string | `{n} items with codes.` | First sentence of the note above the co-occurrence matrix when several items have codes |
+| `admin_codes_cooc_pct_note` | string | `A cell is the share of the row code's items that also carry the column code.` | Sentence added to the co-occurrence note in percentage mode, defining a cell |
+| `admin_codes_cooc_truncated` | string | `Showing the {max} most frequent of {total} codes.` | Sentence added to the co-occurrence note when the matrix shows only the most frequent codes |
+| `admin_codes_heading` | string | `Which codes go together, and where?` | Heading of the admin Codes tab's introduction card |
+| `admin_codes_help` | string | `Co-occurrence counts the items on which two codes both appear. In {mode} mode it counts only items where one coder's spans of the two codes overlap. Each item counts once per pair, however many coders applied it. The crosstab counts the items carrying each code for each value of an item or case attribute.` | Introduction paragraph of the admin Codes tab; {mode} is the emphasised name of the overlapping-spans mode |
+| `admin_codes_help_mode` | string | `overlapping spans` | Emphasised name of the overlapping-spans mode inside the admin Codes tab introduction |
+| `admin_codes_item_failed` | string | `Could not load the item: {error}` | Error in the one-item comparison detail when it fails to load |
+| `admin_codes_item_title` | string | `Item {id}` | Heading of the one-item comparison detail on the Codes tab; {id} is the item ID |
+| `admin_codes_legend_both` | string | `both` | Legend entry for text both coders coded in the one-item comparison detail |
+| `admin_codes_mode_item` | string | `Same item` | Co-occurrence mode button on the admin Codes tab that counts codes on the same item |
+| `admin_codes_mode_overlap` | string | `Overlapping spans` | Co-occurrence mode button on the admin Codes tab that counts only overlapping spans |
+| `admin_codes_neither_coded` | string | `Neither coder coded this item.` | Note in the one-item comparison detail when neither coder coded the item |
+| `admin_codes_no_codes` | string | `No codes applied yet.` | Empty state of the co-occurrence matrix in same-item mode |
+| `admin_codes_no_overlaps` | string | `No overlapping spans yet.` | Empty state of the co-occurrence matrix in overlapping-spans mode |
+| `admin_codes_none` | string | `none` | Value of the Codes that differ column when the two coders agree on every code |
+| `admin_codes_not_applied` | string | `no` | Cell value in the whole-item code table when the coder did not apply the code |
+| `admin_codes_only` | string | `{name} only` | Column header and legend entry for what only one coder coded; {name} is the coder |
+| `admin_codes_opt_counts` | string | `Counts` | Option of the admin Codes tab's display picker that shows raw counts |
+| `admin_codes_opt_percentages` | string | `Percentages` | Option of the admin Codes tab's display picker that shows percentages |
+| `admin_codes_pick_two_different` | string | `Pick two different coders.` | Note in the compare-two-coders section when the same coder is picked twice |
+| `admin_codes_scheme_label` | string | `Scheme` | Label of the scheme picker on the admin Codes tab |
+| `admin_codes_show_label` | string | `Show` | Label of the counts-or-percentages picker on the admin Codes tab |
+| `admin_codes_stat_undefined_title` | string | `Not defined: no pair compared, or neither coder ever applied the code` | Tooltip of an n/a cell in the agreement-by-code table on the Codes tab |
+| `admin_codes_th_agreement` | string | `Agreement` | Column header for percent agreement in the agreement-by-code table |
+| `admin_codes_th_all` | string | `All` | Header of the crosstab's total column |
+| `admin_codes_th_both` | string | `Both` | Column header for what both coders coded in the two-coder comparison table |
+| `admin_codes_th_code` | string | `Code` | Column header for the code name in the agreement-by-code table |
+| `admin_codes_th_differ` | string | `Codes that differ` | Column header for the codes the two coders applied differently |
+| `admin_codes_th_item` | string | `Item` | Column header for the item ID in the two-coder comparison table |
+| `admin_codes_th_items_coded` | string | `Items coded` | Column header for the count of items carrying the code in the agreement-by-code table |
+| `admin_codes_th_overlap` | string | `Overlap` | Column header for the overlap share in the agreement-by-code table |
+| `admin_codes_th_unit` | string | `Unit` | Column header for the unit (item or character) in the agreement-by-code table |
+| `admin_codes_th_whole_item` | string | `Whole-item code` | Column header for whole-item codes in the one-item comparison detail |
+| `admin_codes_unit_character` | string | `character` | Unit column value in the agreement-by-code table for span codes |
+| `admin_codes_unit_item` | string | `item` | Unit column value in the agreement-by-code table for whole-item codes |
+| `admin_codes_whole_item_caption` | string | `Whole-item codes` | Screen-reader caption of the whole-item code table in the one-item comparison detail |
+| `admin_codes_xtab_caption` | string | `Codes by {attr}` | Screen-reader caption of the crosstab; {attr} is the attribute name |
+| `admin_codes_xtab_failed` | string | `Could not load the crosstab: {error}` | Error in the crosstab section when it fails to load |
+| `admin_codes_xtab_heading` | string | `Codes by attribute` | Heading of the codes-by-attribute crosstab section on the admin Codes tab |
+| `admin_codes_xtab_hint` | string | `Pick an item or case attribute to tabulate codes against.` | Initial note of the crosstab section on the admin Codes tab |
+| `admin_codes_xtab_n_one` | string | `{n} item has a value for "{attr}".` | Note above the crosstab when one item has the chosen attribute |
+| `admin_codes_xtab_n_other` | string | `{n} items have a value for "{attr}".` | Note above the crosstab when several items have the chosen attribute |
+| `admin_codes_xtab_no_codes` | string | `No codes on those items yet.` | Empty state of the crosstab when the matching items carry no codes |
+| `admin_codes_xtab_no_values` | string | `No item or case has a value for "{attr}".` | Note in the crosstab section when no item or case has the chosen attribute |
+| `admin_codes_xtab_pct_note` | string | `A cell is the share of that column's items that carry the code.` | Sentence added to the crosstab note in percentage mode, defining a cell |
+| `admin_crowd_action_failed` | string | `Study {action} failed: {error}` | Error toast when a Prolific study action fails; {action} is the API action name (publish, pause, start or stop) |
+| `admin_crowd_add_places` | string | `Add places…` | Button that prompts for a new total number of places on the Prolific study |
+| `admin_crowd_approve` | string | `Approve` | Button that approves one Prolific submission in the Crowdsourcing study panel |
+| `admin_crowd_approve_all` | string | `Approve all awaiting ({n})` | Button that approves every submission awaiting review; {n} is how many |
+| `admin_crowd_approve_failed` | string | `Approve failed: {error}` | Error toast when approving a Prolific submission fails |
+| `admin_crowd_auto_scale` | string | `Auto-scale places` | Button that sizes the Prolific study's places to the remaining annotation slots |
+| `admin_crowd_auto_scale_failed` | string | `Auto-scale failed: {error}` | Error toast when auto-scaling Prolific study places fails |
+| `admin_crowd_auto_scaled` | string | `Auto-scaled to {places} places ({slots} annotation slots remaining).` | Alert after auto-scaling the Prolific study's places |
+| `admin_crowd_avg_per_worker` | string | `Avg per Worker` | Stat label for average annotations per worker on a Crowdsourcing platform card |
+| `admin_crowd_bulk_approve_failed` | string | `Bulk approve failed: {error}` | Error toast when bulk-approving Prolific submissions fails |
+| `admin_crowd_hit_ids` | string | `HIT IDs:` | Bold label before the list of MTurk HIT IDs on the MTurk platform card |
+| `admin_crowd_n_hits` | string | `{n} HIT(s)` | Sub-line under the MTurk worker count in the Crowdsourcing summary: number of HITs |
+| `admin_crowd_n_studies` | string | `{n} study/studies` | Sub-line under the Prolific worker count in the Crowdsourcing summary: number of studies |
+| `admin_crowd_n_workers` | string | `{n} workers` | Worker count shown in the header of each Crowdsourcing platform card |
+| `admin_crowd_no_submissions` | string | `No submissions yet.` | Empty-state row of the Prolific submissions table |
+| `admin_crowd_no_workers` | string | `No crowdsourcing workers detected. Workers will appear here when they access the task via Prolific or MTurk.` | Empty state of the Crowdsourcing tab when no platform workers have been seen |
+| `admin_crowd_other` | string | `Other` | Label of the non-platform worker count in the Crowdsourcing summary, and heading of that platform card |
+| `admin_crowd_other_sub` | string | `direct or non-platform` | Sub-line under the Other worker count in the Crowdsourcing summary |
+| `admin_crowd_panel_unavailable` | string | `Prolific study panel unavailable: {error}` | Error in the Prolific study panel on the Crowdsourcing tab when it cannot load; {error} is the reason |
+| `admin_crowd_pause` | string | `Pause` | Button that pauses the Prolific study |
+| `admin_crowd_places` | string | `Places: {taken}/{total}` | Places taken out of places available, in the Prolific study panel |
+| `admin_crowd_places_failed` | string | `Increasing places failed: {error}` | Error toast when increasing Prolific study places fails |
+| `admin_crowd_places_prompt` | string | `New total_available_places (can only increase):` | Browser prompt asking for the new total number of Prolific study places |
+| `admin_crowd_publish` | string | `Publish` | Button that publishes the Prolific study |
+| `admin_crowd_reject` | string | `Reject` | Button that rejects one Prolific submission in the Crowdsourcing study panel |
+| `admin_crowd_reject_failed` | string | `Reject failed: {error}` | Error toast when rejecting a Prolific submission fails |
+| `admin_crowd_reject_prompt` | string | `Rejection message (Prolific requires at least 100 characters):` | Browser prompt asking for the message sent with a Prolific rejection |
+| `admin_crowd_reward` | string | `Reward: {reward}` | Study reward in the Prolific study panel |
+| `admin_crowd_start` | string | `Start` | Button that starts the Prolific study |
+| `admin_crowd_status_label` | string | `Status:` | Label before the study status in the Prolific study panel |
+| `admin_crowd_stop` | string | `Stop` | Button that stops the Prolific study |
+| `admin_crowd_study_ids` | string | `Study IDs:` | Bold label before the list of Prolific study IDs on the Prolific platform card |
+| `admin_crowd_study_title` | string | `Prolific Study: {name}` | Heading of the Prolific study panel on the Crowdsourcing tab; {name} is the study name or ID |
+| `admin_crowd_th_actions` | string | `Actions` | Column header for the approve/reject buttons in the Prolific submissions table |
+| `admin_crowd_th_participant` | string | `Participant` | Column header for the participant ID in the Prolific submissions table |
+| `admin_crowd_th_started` | string | `Started` | Column header for the start time in the Prolific submissions table |
+| `admin_crowd_workers` | string | `Workers` | Label of the total worker count in the Crowdsourcing tab summary |
+| `admin_crowd_workers_sub` | string | `all platforms` | Sub-line under the Crowdsourcing worker count, saying it covers all platforms |
+| `admin_dev_no_visits` | string | `No visits recorded yet.` | Empty-state row of the admin Devices table when no visits are recorded |
+| `admin_dev_routing_capable` | string | `Task is Pocket-capable, but Pocket Mode is not enabled — phones get the regular page, which works by touch.` | Routing note on the admin Devices tab when the task could use Pocket Mode but it is off |
+| `admin_dev_routing_not_touch` | string | `This task includes annotation types not verified for touch; phone and tablet visitors see a warning recommending a desktop browser.` | Routing note on the admin Devices tab when the task has annotation types not verified for touch |
+| `admin_dev_routing_on` | string | `Touch devices are auto-routed to the mobile interface (/pocket).` | Routing note on the admin Devices tab when touch devices are sent to the Pocket interface |
+| `admin_dev_routing_regular` | string | `Phones get the regular page, which works by touch for every type in this task. Pocket Mode cannot host it.` | Routing note on the admin Devices tab when phones use the regular page and Pocket Mode cannot host the task |
+| `admin_dev_touch_summary` | string | `{touch} of {seen} users seen so far have visited from a phone or tablet.` | Summary line on the admin Devices tab; {touch} and {seen} are bold counts of touch-device users and all users seen |
+| `admin_disabled` | string | `Disabled` | Value of the Debug mode row in the Overview System Information list when debug mode is off |
+| `admin_dismiss` | string | `Dismiss` | Accessible name of the close button on admin dashboard toasts |
+| `admin_emb_controls` | string | `CONTROLS` | Heading of the controls card on the admin Embeddings tab |
+| `admin_emb_error_label` | string | `Error:` | Bold lead-in of the error shown when the Embeddings visualization fails to load |
+| `admin_emb_failed` | string | `Failed to load visualization` | Error shown when the Embeddings visualization fails to load without a reason |
+| `admin_emb_hover_hint` | string | `Hover over a point to see details` | Initial text of the admin Embeddings tab's preview card, before a point is hovered |
+| `admin_emb_instance_preview` | string | `INSTANCE PREVIEW` | Heading of the instance preview card on the admin Embeddings tab |
+| `admin_emb_refresh` | string | `Refresh Visualization` | Button on the admin Embeddings tab that recomputes the visualization |
+| `admin_emb_select_hint` | string | `Use lasso or box selection to select points` | Empty-state line of the admin Embeddings tab's selection queue, explaining how to select points |
+| `admin_emb_select_note` | string | `Selected items will be prioritized for annotation` | Second empty-state line of the admin Embeddings tab's selection queue, saying what selection does |
+| `admin_emb_selection_queue` | string | `SELECTION QUEUE` | Heading of the selection queue card on the admin Embeddings tab |
+| `admin_enabled` | string | `Enabled` | Value of the Debug mode row in the Overview System Information list when debug mode is on |
+| `admin_err_api_status` | string | `API request failed: {status}` | Error shown when an admin API request fails without a reason from the server; {status} is the HTTP status code |
+| `admin_err_bws_generate` | string | `Failed to generate BWS scores` | Error toast when the request to generate BWS scores fails |
+| `admin_err_bws_generation` | string | `BWS score generation failed` | Error toast when the server reports BWS score generation failed without a reason |
+| `admin_err_bws_load` | string | `Failed to load BWS scoring data` | Error toast when the BWS Scoring tab fails to load |
+| `admin_err_config_load` | string | `Failed to load configuration` | Error toast when the admin Configuration tab fails to load the current settings |
+| `admin_err_devices` | string | `Failed to load device data` | Error toast when the admin Devices tab fails to load |
+| `admin_err_mace_trigger_failed` | string | `MACE trigger failed` | Error toast when the server reports the MACE run failed without a reason |
+| `admin_filter_annotator_aria` | string | `Only items this annotator annotated` | Accessible name of the annotator filter box on the admin Instances tab |
+| `admin_filter_annotator_placeholder` | string | `Annotator` | Placeholder of the annotator filter box on the admin Instances tab |
+| `admin_filter_disagreement_aria` | string | `Only items whose label disagreement is at least this (0 to 1)` | Accessible name of the minimum-disagreement filter box on the admin Instances tab |
+| `admin_filter_disagreement_placeholder` | string | `Disagreement ≥` | Placeholder of the minimum-disagreement filter box on the admin Instances tab |
+| `admin_filter_label_aria` | string | `Only items where someone chose this label` | Accessible name of the label filter box on the admin Instances tab |
+| `admin_filter_label_placeholder` | string | `Label (scheme::label)` | Placeholder of the label filter box on the admin Instances tab |
+| `admin_inst_no_cap_title` | string | `This item has no annotator cap, so it is never complete` | Tooltip of the No limit value in the Instances completion column for items without an annotator cap |
+| `admin_inst_open_adjudication` | string | `Open this item in adjudication` | Tooltip of the disagreement link that opens an item in adjudication on the admin Instances tab |
+| `admin_instance_n` | string | `instance {id}` | Label of a flagged instance in the Writing Process and Authenticity evidence rows; {id} is the instance ID |
+| `admin_link_adjudication` | string | `Adjudication` | Secondary-navigation link on the admin dashboard to the adjudication page, shown when adjudication is enabled |
+| `admin_link_adjudication_title` | string | `Resolve items where annotators disagreed` | Tooltip of the admin dashboard's Adjudication navigation link |
+| `admin_link_arena` | string | `Arena` | Admin dashboard navigation link to the model arena page |
+| `admin_link_arena_title` | string | `Compare N models side by side on one prompt` | Tooltip of the admin dashboard's Arena navigation link |
+| `admin_link_automation` | string | `Automation` | Admin dashboard navigation link to the automation rules page |
+| `admin_link_automation_title` | string | `Filter→sample→action rules over incoming items` | Tooltip of the admin dashboard's Automation navigation link |
+| `admin_link_catalog` | string | `Catalog` | Admin dashboard navigation link to the item catalog (curation) page |
+| `admin_link_catalog_title` | string | `Semantic search & dynamic slices over items` | Tooltip of the admin dashboard's Catalog navigation link |
+| `admin_link_datasets_title` | string | `Versioned eval datasets & experiment runs` | Tooltip of the admin dashboard's Datasets & Experiments navigation link |
+| `admin_link_iaa` | string | `Agreement (IAA)` | Secondary-navigation link on the admin dashboard to the inter-annotator agreement report |
+| `admin_link_iaa_title` | string | `Inter-annotator agreement per schema, over items with 2+ annotators` | Tooltip of the admin dashboard's Agreement (IAA) navigation link |
+| `admin_link_integrity` | string | `Annotation integrity` | Secondary-navigation link on the admin dashboard to the annotation integrity page, shown for tasks with categorical schemes |
+| `admin_link_integrity_title` | string | `Per-annotator low-effort and LLM-copying signals` | Tooltip of the admin dashboard's Annotation integrity navigation link |
+| `admin_link_judge_alignment` | string | `Judge alignment` | Secondary-navigation link on the admin dashboard to the judge alignment page, shown when judge_alignment is enabled |
+| `admin_link_judge_alignment_title` | string | `LLM judge versus human labels` | Tooltip of the admin dashboard's Judge alignment navigation link |
+| `admin_link_judge_calibration` | string | `Judge Calibration` | Admin dashboard navigation link to the LLM-judge calibration page |
+| `admin_link_judge_calibration_title` | string | `LLM-as-judge calibration` | Tooltip of the admin dashboard's Judge Calibration navigation link |
+| `admin_link_labeling_engine` | string | `Labeling engine` | Secondary-navigation link on the admin dashboard to the labeling engine page, shown when labeling_engine is enabled |
+| `admin_link_labeling_engine_title` | string | `Machine labels, the people who check them, and what is certified` | Tooltip of the admin dashboard's Labeling engine navigation link |
+| `admin_link_publish` | string | `Publish Dataset` | Admin dashboard navigation link to the dataset publishing page |
+| `admin_link_publish_title` | string | `Package & publish this dataset to HuggingFace, Zenodo, or a downloadable archive` | Tooltip of the admin dashboard's Publish Dataset navigation link |
+| `admin_link_review` | string | `Review board` | Secondary-navigation link on the admin dashboard to the review board, shown when the review workflow is enabled |
+| `admin_link_review_title` | string | `Second-pass review of submitted annotations` | Tooltip of the admin dashboard's Review board navigation link |
+| `admin_link_triage` | string | `Triage queue` | Secondary-navigation link on the admin dashboard to the triage queue, shown when triage is enabled |
+| `admin_link_triage_title` | string | `Remaining items ranked by their quality signal` | Tooltip of the admin dashboard's Triage queue navigation link |
+| `admin_loading` | string | `Loading...` | Placeholder shown on several admin dashboard tabs and panels while their data loads |
+| `admin_loading_ellipsis` | string | `Loading…` | Placeholder in the Overview Agreement panel while agreement figures load |
+| `admin_login_description` | string | `Enter the admin API key to open the dashboard.` | Line under the heading of the admin login page (/admin without a key) |
+| `admin_login_err_http` | string | `Sign-in failed (HTTP {status}). Try again.` | Admin login error for any other HTTP status; {status} is the status code |
+| `admin_login_err_network` | string | `Couldn't reach the server. Check your connection and try again.` | Admin login error when the request does not reach the server |
+| `admin_login_err_server` | string | `Something went wrong on the server. Try again in a moment.` | Admin login error when the server fails (5xx) |
+| `admin_login_err_throttled` | string | `Too many sign-in attempts. Wait a moment and try again.` | Admin login error after too many wrong keys (429) |
+| `admin_login_err_wrong_key` | string | `That API key wasn't recognized. Check it against the source named below the field.` | Admin login error when the server refuses the key (401/403) |
+| `admin_login_help_config` | string | `It is the {name} value in this project's config file.` | Hint under the admin key field when the key is set by admin_api_key in the config; {name} becomes the config key in a <code> element |
+| `admin_login_help_env` | string | `It is the value of the {name} environment variable the server was started with.` | Hint under the admin key field when the key comes from the POTATO_ADMIN_API_KEY environment variable; {name} becomes the variable name in a <code> element |
+| `admin_login_verifying` | string | `Verifying key…` | Admin login button label while the key is being checked |
+| `admin_mace_annotators_desc` | string | `With competence scores` | Description under the MACE annotators card |
+| `admin_mace_btn_run` | string | `Run MACE` | Button on the admin MACE tab that runs MACE now |
+| `admin_mace_click_run` | string | `Click "Run MACE" to compute scores` | Empty-state row of the MACE competence table before MACE has run |
+| `admin_mace_help` | string | `MACE estimates each annotator's reliability (0 = random guessing, 1 = always correct).` | Explanation under the Annotator Competence heading on the admin MACE tab |
+| `admin_mace_level_high` | string | `High` | Reliability label for a MACE competence of 0.7 or more |
+| `admin_mace_level_low` | string | `Low` | Reliability label for a MACE competence under 0.5 |
+| `admin_mace_level_moderate` | string | `Moderate` | Reliability label for a MACE competence from 0.5 to under 0.7 |
+| `admin_mace_loading` | string | `Loading MACE data...` | Placeholder on the admin MACE tab while its summary loads |
+| `admin_mace_no_predictions` | string | `No predictions available.` | Empty state of the MACE predicted labels section |
+| `admin_mace_not_enabled` | string | `MACE is not enabled in the configuration.` | Message on the MACE tab when MACE is not enabled |
+| `admin_mace_not_run` | string | `Not Run Yet` | MACE status card value before MACE has run |
+| `admin_mace_results_available` | string | `Results Available` | MACE status card value once results exist |
+| `admin_mace_running` | string | `Running...` | Label of the Run MACE button while MACE runs |
+| `admin_mace_schemas` | string | `Schemas` | Heading of the MACE schemas card |
+| `admin_mace_schemas_desc` | string | `Schemas processed` | Description under the MACE schemas card |
+| `admin_mace_status_desc` | string | `MACE estimation status` | Description under the MACE status card |
+| `admin_mace_trigger_desc` | string | `Trigger every N annotations` | Description under the MACE configuration card, which shows how often MACE runs |
+| `admin_machine_annotator` | string | `machine` | Badge text marking a declared machine annotator on the admin Annotators tab |
+| `admin_machine_annotator_title` | string | `A declared machine annotator, kept apart from people in agreement and quality reports` | Tooltip of the badge marking a machine annotator on the admin Annotators tab |
+| `admin_n_items` | string | `{n} items` | Item count under each crosstab column header, and the summary of a flagged annotator's item list on the Reference monitor tab |
+| `admin_nav_aria` | string | `Admin` | Accessible name of the admin dashboard's top navigation bar |
+| `admin_no` | string | `No` | No value of the Calibrated stat in the Writing Process panel |
+| `admin_no_limit` | string | `No limit` | Checkbox label for an unlimited cap in the admin Configuration form, and the value shown wherever a cap is unlimited |
+| `admin_none` | string | `None` | Value of the Annotators column on the admin Instances tab when nobody has annotated the item |
+| `admin_ok_config_unchanged` | string | `Nothing to save: no setting was changed` | Toast when the Configuration form is saved with no setting changed |
+| `admin_pagination_info` | string | `Showing page {page} of {pages} ({total} total)` | Pagination line under the admin Instances table |
+| `admin_per_hour` | string | `{n}/hr` | Admin dashboard: an annotation rate per hour; {n} is the rate |
+| `admin_phase_annotation` | string | `annotation` | Admin dashboard: the 'annotation' workflow phase as shown in the Annotators and Crowdsourcing tables |
+| `admin_phase_consent` | string | `consent` | Admin dashboard: the 'consent' workflow phase as shown in the Annotators and Crowdsourcing tables |
+| `admin_phase_done` | string | `done` | Admin dashboard: the 'done' workflow phase as shown in the Annotators and Crowdsourcing tables |
+| `admin_phase_instructions` | string | `instructions` | Admin dashboard: the 'instructions' workflow phase as shown in the Annotators and Crowdsourcing tables |
+| `admin_phase_login` | string | `login` | Admin dashboard: the 'login' workflow phase as shown in the Annotators and Crowdsourcing tables |
+| `admin_phase_poststudy` | string | `poststudy` | Admin dashboard: the 'poststudy' workflow phase as shown in the Annotators and Crowdsourcing tables |
+| `admin_phase_prestudy` | string | `prestudy` | Admin dashboard: the 'prestudy' workflow phase as shown in the Annotators and Crowdsourcing tables |
+| `admin_phase_training` | string | `training` | Admin dashboard: the 'training' workflow phase as shown in the Annotators and Crowdsourcing tables |
+| `admin_q_agreement_score` | string | `Agreement score:` | Bold label before the agreement percentage on a Questions card |
+| `admin_q_avg_labels` | string | `Average labels per answer:` | Bold label before the average number of labels per answer on a Questions card for multiselect schemes |
+| `admin_q_avg_length` | string | `Avg Length (chars)` | Stat label for average response length in characters on a Questions card for free-text schemes |
+| `admin_q_avg_spans` | string | `Avg Spans per Item` | Stat label for average spans per item on a Questions card for span schemes |
+| `admin_q_avg_words` | string | `Avg Words` | Stat label for average word count on a Questions card for free-text schemes |
+| `admin_q_chosen_together` | string | `Chosen together` | Heading of the list of label pairs chosen together on a Questions card for multiselect schemes |
+| `admin_q_common_words` | string | `Most Common Words` | Heading of the most common words list on a Questions card for free-text schemes |
+| `admin_q_empty_responses` | string | `Empty Responses` | Stat label for the count of empty responses on a Questions card for free-text schemes |
+| `admin_q_items_with_spans` | string | `Items with Spans` | Stat label for items with at least one span on a Questions card for span schemes |
+| `admin_q_label_frequency` | string | `Label Frequency` | Chart heading on a Questions card for multiselect schemes |
+| `admin_q_length_range` | string | `Length Range` | Stat label for the response length range on a Questions card for free-text schemes |
+| `admin_q_mean` | string | `Mean` | Stat label for the mean on a Questions card for numeric schemes |
+| `admin_q_median` | string | `Median` | Stat label for the median on a Questions card for numeric schemes |
+| `admin_q_most_common` | string | `Most common:` | Bold label before the most common answer on a Questions card |
+| `admin_q_most_common_labels` | string | `Most common labels:` | Bold label before the list of most common labels on a Questions card for multiselect schemes |
+| `admin_q_n_answers_one` | string | `{n} answer` | Count of answers for a label pair in the Chosen together list, singular form |
+| `admin_q_n_answers_other` | string | `{n} answers` | Count of answers for a label pair in the Chosen together list, plural form |
+| `admin_q_no_schemas` | string | `No annotation schemas found. Please check your configuration.` | Empty state of the admin Questions tab when the task has no annotation schemes |
+| `admin_q_range` | string | `Range` | Stat label for the value range on a Questions card for numeric schemes |
+| `admin_q_response_distribution` | string | `Response Distribution` | Chart heading on a Questions card for single-choice schemes |
+| `admin_q_span_analysis` | string | `Span Analysis` | Heading on a Questions card for span schemes |
+| `admin_q_span_range` | string | `Span Range` | Stat label for the range of spans per item on a Questions card for span schemes |
+| `admin_q_std_dev` | string | `Std Dev` | Stat label for the standard deviation on a Questions card for numeric schemes |
+| `admin_q_text_analysis` | string | `Text Analysis` | Heading on a Questions card for free-text schemes |
+| `admin_q_times` | string | `{value} ({n} times)` | Most common answer and how many times it was chosen, after the Most common label on a Questions card |
+| `admin_q_total_spans` | string | `Total Spans` | Stat label for the total span count on a Questions card for span schemes |
+| `admin_q_unsupported_viz` | string | `Unsupported visualization type: {type}` | Message on a Questions card whose chart type the page cannot draw; {type} is the type name |
+| `admin_q_value_distribution` | string | `Value Distribution` | Chart heading on a Questions card for numeric schemes |
+| `admin_quota_aria` | string | `Max instances for {user}` | Accessible name of the per-annotator max-instances field on the admin Annotators tab; {user} is the annotator |
+| `admin_quota_changed` | string | `{user}: {from} → {to}.` | Confirmation toast after changing an annotator's max instances on the Annotators tab; {from} and {to} are the old and new limits |
+| `admin_quota_changed_clamped` | string | `{user}: {from} → {to} (not below the {n} already annotated).` | Confirmation toast after changing an annotator's max instances when the server raised it to the count already annotated |
+| `admin_quota_desc_n` | string | `{n} instances` | How a max-instances value is described inside the change confirmation toasts; {n} is the limit |
+| `admin_quota_desc_unlimited` | string | `no limit` | How an unlimited max-instances value is described inside the change confirmation toasts |
+| `admin_quota_failed` | string | `Could not change max instances for {user}: {error}` | Error toast when changing an annotator's max instances fails; {error} is the reason |
+| `admin_quota_invalid` | string | `Max instances for {user} must be a whole number, or empty for no limit.` | Error toast when a max-instances value on the Annotators tab is not a whole number; {user} is the annotator |
+| `admin_quota_not_saved` | string | `not saved` | Reason used in the max-instances failure toast when the server gives none |
+| `admin_quota_set` | string | `Set` | Button that saves an annotator's max-instances value on the admin Annotators tab |
+| `admin_quota_undone` | string | `{user}: back to {value}.` | Toast after undoing a max-instances change; {value} is the restored limit |
+| `admin_range_to` | string | `{lo} to {hi}` | An interval from {lo} to {hi}, in the Assistance arms and Reference monitor tables |
+| `admin_read_this_first` | string | `Read this first.` | Bold lead-in of the caveat box at the top of the Writing Process and Authenticity panels |
+| `admin_ref_failed` | string | `Could not load the reference monitor: {error}` | Error on the Reference monitor tab when it fails to load |
+| `admin_ref_heading` | string | `Annotators against a fixed reference model` | Heading of the admin Reference monitor tab's introduction card |
+| `admin_ref_help` | string | `Each row is one annotator's share of answers the study's calibrated model was confident were wrong (it gave their label almost no chance and another label a high one), counted only on answers given before any AI assistance. The interval stays valid however often you look. A flag means "look at these items", not a verdict: the model can be the one that is wrong.` | Introduction paragraph of the admin Reference monitor tab, explaining the rate, interval and flags |
+| `admin_ref_no_answers` | string | `No counted answers yet.` | Empty-state row of a Reference monitor table |
+| `admin_ref_no_schemes` | string | `No scheme the reference model can answer.` | Empty state of the Reference monitor tab when no scheme can be answered by the reference model |
+| `admin_ref_off` | string | `Off.` | Message on the Reference monitor tab when the server reports it off without a reason |
+| `admin_ref_team_median` | string | `Team median: {pct}` | Line above each Reference monitor table giving the team's median confident-disagreement rate |
+| `admin_ref_th_by_label` | string | `By label` | Column header for the per-label breakdown in the Reference monitor table |
+| `admin_ref_th_confident` | string | `Confident disagreement` | Column header for the confident-disagreement rate in the Reference monitor table |
+| `admin_ref_th_counted` | string | `Answers counted` | Column header for the count of answers counted in the Reference monitor table |
+| `admin_ref_th_flag` | string | `Flag` | Column header for flags in the Reference monitor table |
+| `admin_ref_th_interval` | string | `Interval` | Column header for the rate's interval in the Reference monitor table |
+| `admin_section_authenticity` | string | `Authenticity` | Heading of the Authenticity panel on the admin Behavioral tab, shown when authenticity tracking is enabled |
+| `admin_section_devices` | string | `Annotator Devices` | Heading of the device summary card on the admin Devices tab |
+| `admin_section_writing_process` | string | `Writing Process` | Heading of the Writing Process panel on the admin Behavioral tab, shown when keystroke logging is enabled |
+| `admin_stat_annotators` | string | `Annotators` | Label of an annotator count on the admin Overview summary, the Writing Process and Authenticity panels, and the MACE tab |
+| `admin_stat_avg_time` | string | `Avg Time` | Stat label for average time per worker on a Crowdsourcing platform card |
+| `admin_stat_completed` | string | `Completed` | Stat label for the count of workers who finished, on a Crowdsourcing platform card |
+| `admin_stat_in_progress` | string | `In Progress` | Stat label for the count of workers still working, on a Crowdsourcing platform card |
+| `admin_stat_instances` | string | `Instances` | Label of the instance count in the Behavioral tab summary |
+| `admin_stat_interactions` | string | `Interactions` | Label of the interaction count in the Behavioral tab summary |
+| `admin_stat_items` | string | `Items` | Label of the item count in the admin Overview summary and the Authenticity panel |
+| `admin_stat_items_with_annotations` | string | `Items with Annotations` | Stat label on each card of the admin Questions tab |
+| `admin_stat_total_annotations` | string | `Total Annotations` | Stat label on each Questions card and each Crowdsourcing platform card |
+| `admin_stat_with_flag` | string | `With Any Flag` | Stat label for annotators with at least one flag in the Writing Process and Authenticity panels |
+| `admin_strat_needs_restart` | string | `Needs a restart: set assignment_strategy in the config file` | Tooltip of an assignment strategy option that cannot be switched live in the Configuration form |
+| `admin_subnav_analysis` | string | `Analysis` | Heading of the Analysis link group in the admin dashboard's secondary navigation |
+| `admin_subnav_aria` | string | `Admin pages` | Accessible name of the admin dashboard's secondary navigation bar of analysis pages and tools |
+| `admin_subnav_tools` | string | `Tools` | Heading of the Tools link group in the admin dashboard's secondary navigation |
+| `admin_sum_annotations` | string | `Annotations` | Label of the annotation count in the admin Overview summary |
+| `admin_sum_annotations_sub` | string | `{n} per item` | Sub-line under the Overview annotation count: average annotations per item |
+| `admin_sum_annotators_sub` | string | `{active} in annotation phase · {finished} finished` | Sub-line under the Overview annotator count: how many are in the annotation phase and how many have finished |
+| `admin_sum_items_sub` | string | `{n} annotated ({pct}%)` | Sub-line under the Overview item count: how many items have annotations and the percentage |
+| `admin_sum_open_issues` | string | `Open issues` | Label of the open-issue count in the admin Overview summary, shown when memos are enabled |
+| `admin_sum_open_issues_sub` | string | `{n} resolved · raised from the Notes panel` | Sub-line under the Overview open-issue count: how many were resolved and where issues are raised |
+| `admin_sum_over_collected` | string | `Over-collected` | Label of the over-collected item count in the admin Overview summary |
+| `admin_sum_over_collected_sub` | string | `items with more annotations than the per-item cap` | Sub-line under the Overview over-collected count, explaining what it counts |
+| `admin_sum_working_time` | string | `Working time` | Label of the total working time in the admin Overview summary |
+| `admin_sum_working_time_sub` | string | `summed over annotators` | Sub-line under the Overview working time, saying it is summed over annotators |
+| `admin_suspicion_high` | string | `High` | Admin dashboard Crowdsourcing table: the 'High' suspicion level |
+| `admin_suspicion_low` | string | `Low` | Admin dashboard Crowdsourcing table: the 'Low' suspicion level |
+| `admin_suspicion_medium` | string | `Medium` | Admin dashboard Crowdsourcing table: the 'Medium' suspicion level |
+| `admin_suspicion_normal` | string | `Normal` | Admin dashboard Crowdsourcing table: the 'Normal' suspicion level |
+| `admin_suspicion_not_enough_data` | string | `Not enough data` | Admin dashboard Crowdsourcing table: the 'Not enough data' suspicion level |
+| `admin_suspicion_very_high` | string | `Very High` | Admin dashboard Crowdsourcing table: the 'Very High' suspicion level |
+| `admin_sysinfo_assignment_strategy` | string | `Assignment strategy` | Row label in the Overview System Information list for the assignment strategy |
+| `admin_sysinfo_debug_mode` | string | `Debug mode` | Row label in the Overview System Information list for debug mode |
+| `admin_sysinfo_max_per_item` | string | `Max annotations per item` | Row label in the Overview System Information list for the per-item cap; also names that field in Configuration form errors |
+| `admin_sysinfo_max_per_user` | string | `Max annotations per user` | Row label in the Overview System Information list for the per-user cap; also names that field in Configuration form errors |
+| `admin_sysinfo_task_name` | string | `Task name` | Row label in the Overview System Information list for the task name |
+| `admin_tab_ai_influence` | string | `AI influence` | Label of the admin dashboard's AI influence tab, shown when an AI hold-out is configured |
+| `admin_tab_assist_arms` | string | `Assistance arms` | Label of the admin dashboard's Assistance arms tab, shown when assist_experiment is configured |
+| `admin_tab_codes` | string | `Codes` | Label of the admin dashboard's Codes tab, shown for tasks with span, multiselect or codebook schemes |
+| `admin_tab_devices` | string | `Devices` | Label of the admin dashboard's Devices tab |
+| `admin_tab_reference_monitor` | string | `Reference monitor` | Label of the admin dashboard's Reference monitor tab |
+| `admin_tab_throughput` | string | `Throughput` | Label of the admin dashboard's Throughput tab |
+| `admin_tabs_aria` | string | `Dashboard sections` | Accessible name of the admin dashboard's tab strip |
+| `admin_th_desktop_visits` | string | `Desktop Visits` | Column header for the count of desktop visits on the admin Devices tab |
+| `admin_th_disagreement_title` | string | `Share of annotations that did not pick the most common answer, pooled over all questions: 0 is unanimous, values near 1 mean the votes are spread out.` | Tooltip of the Disagreement column header on the admin Instances tab, defining the measure |
+| `admin_th_flags` | string | `Flags` | Column header for flags in the Writing Process and Authenticity tables |
+| `admin_th_items` | string | `Items` | Column header for an item count in the Overview Agreement, Throughput and Authenticity tables |
+| `admin_th_last_device` | string | `Last Device` | Column header for each annotator's most recent device type on the admin Devices tab |
+| `admin_th_last_seen` | string | `Last Seen` | Column header for each annotator's last visit time on the admin Devices tab |
+| `admin_th_median_time` | string | `Median time` | Column header for median time in the Assistance arms and Reference monitor tables |
+| `admin_th_mobile_visits` | string | `Mobile Visits` | Column header for the count of phone visits on the admin Devices tab |
+| `admin_th_most_frequent_label_title` | string | `The most common answer to each question, with how many of the annotators gave it` | Tooltip of the Most Frequent Label column header on the admin Instances tab |
+| `admin_th_pocket_visits` | string | `Mobile UI Visits` | Column header for the count of visits to the mobile (Pocket) interface on the admin Devices tab |
+| `admin_th_risk` | string | `Risk` | Column header for the risk score in the Writing Process and Authenticity tables |
+| `admin_th_tablet_visits` | string | `Tablet Visits` | Column header for the count of tablet visits on the admin Devices tab |
+| `admin_tp_active_time` | string | `Active time` | Label of the active-time figure in the Throughput summary, and its column header in the By annotator and By day tables |
+| `admin_tp_active_time_sub` | string | `active time` | Sub-line under the Throughput median-time figure, saying it is active time |
+| `admin_tp_all_annotators` | string | `all annotators` | Who the Throughput time-per-item histogram covers, inserted into its accessible description |
+| `admin_tp_by_annotator` | string | `By annotator` | Heading of the Throughput By annotator card |
+| `admin_tp_by_day` | string | `By day (UTC)` | Heading of the Throughput By day card |
+| `admin_tp_check_items` | string | `Check items` | Label of the attention/gold check item count in the Throughput summary |
+| `admin_tp_check_items_sub` | string | `attention and gold, not counted above` | Sub-line under the Throughput check item count, saying they are excluded from the other figures |
+| `admin_tp_failed` | string | `Could not load throughput: {error}` | Error on the Throughput tab when it fails to load |
+| `admin_tp_heading` | string | `How fast is the work going?` | Heading of the admin Throughput tab's introduction card |
+| `admin_tp_help` | string | `Active time is measured from each annotator's own interaction events, with gaps longer than five minutes capped so an idle tab does not count as work. Only saved items count. When the review workflow is on, first-pass approval is the share of an annotator's reviewed items that were finished without being sent back, and rework is the share sent back at least once.` | Introduction paragraph of the admin Throughput tab, defining active time, first-pass approval and rework |
+| `admin_tp_hist_aria` | string | `Histogram of active time per item for {who}: median {p50}s, 90% under {p90}s, {n} items` | Accessible description of the time-per-item histogram on the Throughput tab |
+| `admin_tp_hist_caption` | string | `Half the items took under {p50} of active time; the middle half between {p25} and {p75}; 90% under {p90} ({n} timed items).` | Caption under the time-per-item histogram on the Throughput tab; durations are already formatted |
+| `admin_tp_items_per_day` | string | `Items saved per day` | Caption of the items-saved-per-day chart on the Throughput tab |
+| `admin_tp_items_per_day_aria` | string | `Items saved per day: {values}` | Accessible description of the items-saved-per-day chart; {values} lists day and count |
+| `admin_tp_items_per_hour` | string | `Items per active hour` | Label of the items-per-active-hour figure in the Throughput summary, and caption of the pace-by-day chart |
+| `admin_tp_items_per_hour_aria` | string | `Items per active hour by day: {values}` | Accessible description of the items-per-active-hour-by-day chart; {values} lists day and rate |
+| `admin_tp_median_time` | string | `Median time per item` | Label of the median-time figure in the Throughput summary, and its column header in the By annotator table |
+| `admin_tp_n_annotators` | string | `{n} annotators` | Sub-line under the Throughput active-time figure: number of annotators |
+| `admin_tp_n_annotators_one` | string | `{n} annotator` | Throughput tab: caption under Active time when exactly one annotator is counted |
+| `admin_tp_n_timed_items` | string | `{n} timed items` | Sub-line under the Throughput items-per-hour figure: how many items were timed |
+| `admin_tp_no_items` | string | `No annotator has saved an item yet.` | Empty state of the Throughput tab when no annotator has saved an item |
+| `admin_tp_no_timed_items` | string | `No timed items yet.` | Empty state of the Throughput time-per-item card |
+| `admin_tp_one_day` | string | `one day` | Placeholder in the Throughput pace column when an annotator worked on only one day |
+| `admin_tp_pace_aria` | string | `Items per active hour by day for {who}: {values}` | Accessible description of an annotator's pace sparkline in the Throughput table; {values} lists day and rate |
+| `admin_tp_spread_aria` | string | `Time per item for {who}: median {p50}s, 10% under {p10}s, 90% under {p90}s` | Accessible description of an annotator's time-per-item mini histogram in the Throughput table |
+| `admin_tp_th_day` | string | `Day` | Column header for the date in the Throughput By day table |
+| `admin_tp_th_first_pass` | string | `First-pass approval` | Column header for first-pass approval in the Throughput By annotator table, shown when the review workflow is on |
+| `admin_tp_th_items_per_hour` | string | `Items / active hour` | Column header for items per active hour in the Throughput By annotator and By day tables |
+| `admin_tp_th_pace` | string | `Pace by day` | Column header for the per-day pace sparkline in the Throughput By annotator table |
+| `admin_tp_th_reviewed` | string | `Reviewed` | Column header for reviewed items in the Throughput By annotator table, shown when the review workflow is on |
+| `admin_tp_th_rework` | string | `Rework` | Column header for the rework rate in the Throughput By annotator table, shown when the review workflow is on |
+| `admin_tp_time_per_item` | string | `Time per item` | Heading of the Throughput time-per-item card, and the column header of each annotator's time spread |
+| `admin_tp_too_few_days` | string | `Fewer than two days with timed items.` | Placeholder for the items-per-active-hour chart when fewer than two days have timed items |
+| `admin_tp_trend_pending` | string | `The trend charts appear once work has been saved on two or more days.` | Placeholder for the Throughput trend charts before work has been saved on two days |
+| `admin_undo` | string | `Undo` | Undo button in the confirmation toast after changing an annotator's max instances |
+| `admin_value_na` | string | `n/a` | Placeholder (n/a) in admin tables and stats where a value cannot be computed |
+| `admin_value_na_upper` | string | `N/A` | Placeholder (N/A) in admin tables where a time, rate or ID is not available |
+| `admin_wp_calibrated` | string | `Calibrated` | Stat label saying whether typing detection is calibrated, in the Writing Process panel |
+| `admin_wp_failed` | string | `Could not read typing sessions: {error}` | Error in the Writing Process panel when typing sessions cannot be read |
+| `admin_wp_fidelity` | string | `Fidelity` | Stat label for capture fidelity in the Writing Process panel |
+| `admin_wp_mobile` | string | `(mobile)` | Marker beside an annotator in the Writing Process table when some sessions used a mobile keyboard |
+| `admin_wp_mobile_title` | string | `Some sessions used a mobile keyboard, where keystroke-count rules do not apply` | Tooltip of the (mobile) marker beside an annotator in the Writing Process table |
+| `admin_wp_no_sessions` | string | `No typing sessions recorded yet.` | Empty state of the Writing Process panel when the server gives no reason |
+| `admin_wp_th_chars` | string | `Chars` | Column header for characters typed in the Writing Process table |
+| `admin_wp_th_median_iki` | string | `Median IKI` | Column header for median inter-key interval in the Writing Process table |
+| `admin_wp_th_pasted` | string | `Pasted` | Column header for the pasted share of text in the Writing Process table |
+| `admin_wp_th_pauses` | string | `Pauses ≥2s /100ch` | Column header for pauses of two seconds or more per 100 characters in the Writing Process table |
+| `admin_wp_th_rhythm_cv` | string | `Rhythm CV` | Column header for typing rhythm variability in the Writing Process table |
+| `admin_wp_th_sessions` | string | `Sessions` | Column header for typing sessions in the Writing Process table |
+| `admin_wp_th_silent_insert` | string | `Silent Insert` | Column header for the silent-insert ratio in the Writing Process table |
+| `admin_wp_typing_sessions` | string | `Typing Sessions` | Stat label for the number of typing sessions in the Writing Process panel |
+| `admin_yes` | string | `Yes` | Yes value of the Calibrated stat in the Writing Process panel |
 | `all_items_annotated` | string | `All items have been annotated!` | Message when the jump buttons find no item without an answer |
 | `budget_allocated` | string | `{sum} of {total} allocated` | Reason in the required-question error when a budget question does not add up. {sum} is the allocated amount and {total} is the declared total |
 | `catalog_builtin` | string | `built-in` | Marker beside a built-in slice, such as model-found-nothing, on the Catalog page |
@@ -1174,7 +1946,69 @@ Interface language code
 | `catalog_to_training_title` | string |  | Tooltip of the Catalog's Train on these button |
 | `char_count` | string | `{count} characters` | Character counter of a text question without min_chars. {count} is the live count, without spaces at the start and at the end |
 | `char_count_min` | string | `{count}/{n} min characters` | Character counter of a text question with min_chars. {count} is the live count, without spaces at the start and at the end, and {n} is min_chars |
+| `collab_admin_col_edits` | string | `Edits` | Member-table column header (edit count) on the live-sessions admin page |
+| `collab_admin_col_member` | string | `Member` | Member-table column header (username) on the live-sessions admin page |
+| `collab_admin_col_messages` | string | `Messages` | Member-table column header (chat and discussion messages) on the live-sessions admin page |
+| `collab_admin_col_now` | string | `Now` | Member-table column header (current presence) on the live-sessions admin page |
+| `collab_admin_col_own_answer_kept` | string | `Own answer kept` | Member-table column header (share of blind answers kept) on the live-sessions admin page |
+| `collab_admin_col_own_answer_kept_title` | string | `Share of their own (blind) answers the team kept` | Tooltip on the Own answer kept column header of the live-sessions admin member table |
+| `collab_admin_col_ready_marks` | string | `Ready marks` | Member-table column header (sign-off count) on the live-sessions admin page |
+| `collab_admin_col_replaced` | string | `Replaced / replaced by` | Member-table column header (overwrote / overwritten counts) on the live-sessions admin page |
+| `collab_admin_col_replaced_title` | string | `Times they replaced a teammate's value / had theirs replaced` | Tooltip on the Replaced / replaced by column header of the live-sessions admin member table |
+| `collab_admin_col_role` | string | `Role` | Member-table column header (session role) on the live-sessions admin page |
+| `collab_admin_col_time_on_items` | string | `Time on items` | Member-table column header (time spent on items) on the live-sessions admin page |
+| `collab_admin_col_undos` | string | `Undos` | Member-table column header (undo count) on the live-sessions admin page |
+| `collab_admin_dashboard_link` | string | `Admin dashboard` | Header link from the live-sessions admin page to the admin dashboard |
+| `collab_admin_heading` | string | `Live sessions` | Main heading of the live-sessions admin page |
+| `collab_admin_intro` | string | `Every session on this server, refreshed every few seconds. {watch} joins a session read-only: you see its pages and panel as members do, and members see you listed as an observer. {replay} steps through an item's history.` | Introductory paragraph on the live-sessions admin page; {watch} and {replay} are replaced with the bold Watch and Replay button names |
+| `collab_admin_load_error` | string | `Could not load sessions: {error}` | Error shown on the live-sessions admin page when the overview request fails; {error} is the error message |
+| `collab_admin_lobby_link` | string | `Lobby` | Header link from the live-sessions admin page back to the live-session lobby |
+| `collab_admin_member_leader` | string | `{user} (leader)` | Member-table row name on the live-sessions admin page for the session leader; {user} is the username |
+| `collab_admin_member_left` | string | `left` | Role cell in the live-sessions admin member table for a member who has left the session |
+| `collab_admin_mode_follow` | string | `follow` | Display name of the follow navigation mode in the session meta line on the live-sessions admin page |
+| `collab_admin_mode_free` | string | `free` | Display name of the free navigation mode in the session meta line on the live-sessions admin page |
+| `collab_admin_no_sessions` | string | `No sessions yet. Configured teams appear here once the server starts; lobby sessions once someone starts one.` | Empty state on the live-sessions admin page when no sessions exist |
+| `collab_admin_page_title` | string | `Live sessions (admin)` | Browser tab title of the live-sessions admin page, followed by the task name |
+| `collab_admin_presence_away` | string | `away` | Now cell in the live-sessions admin member table for a member who is not online |
+| `collab_admin_presence_online` | string | `online · item {item}` | Now cell in the live-sessions admin member table for an online member; {item} is the item they have open |
+| `collab_admin_replay` | string | `Replay` | Button on a session card of the live-sessions admin page that opens the item-history replay (also bolded in the intro) |
+| `collab_admin_role_leader` | string | `leader` | Display name of the leader role in the live-sessions admin member table |
+| `collab_admin_role_member` | string | `member` | Display name of the member role in the live-sessions admin member table |
+| `collab_admin_role_observer` | string | `observer` | Display name of the observer role in the live-sessions admin member table |
+| `collab_admin_stat_blind_agreement` | string | `agreement before discussion` | Caption under the blind-first agreement percentage on a live-sessions admin session card |
+| `collab_admin_stat_changes` | string | `changes` | Caption under the edit count on a live-sessions admin session card |
+| `collab_admin_stat_items_answered` | string | `items answered` | Caption under the answered/total count on a live-sessions admin session card |
+| `collab_admin_stat_replaced_teammate` | string | `replaced a teammate` | Caption under the conflict count (answers that overwrote a teammate's) on a live-sessions admin session card |
+| `collab_admin_stat_signed_off` | string | `signed off` | Caption under the signed-off/total count on a live-sessions admin session card |
+| `collab_admin_status_closed` | string | `closed` | Display name of the closed session status in the session meta line on the live-sessions admin page |
+| `collab_admin_status_open` | string | `open` | Display name of the open session status in the session meta line on the live-sessions admin page |
+| `collab_admin_tag_blind_first` | string | `blind first` | Tag in the session meta line on the live-sessions admin page when the session collects blind answers first |
+| `collab_admin_tag_signoff` | string | `sign-off` | Tag in the session meta line on the live-sessions admin page when the session requires sign-off |
+| `collab_admin_watch` | string | `Watch` | Button on a session card of the live-sessions admin page that joins an open session read-only (also bolded in the intro) |
 | `dark_mode` | string | `Dark mode` | Label of the light/dark toggle on annotator pages |
+| `datasets_agent_hint` | string | `Call this agent for every example, in the background.` | Hint under the agent picker on /datasets/admin |
+| `datasets_agent_label` | string | `Agent` | Label of the agent picker in the Run experiment form on /datasets/admin |
+| `datasets_agent_none` | string | `None: score the outputs already stored` | Agent picker option that runs evaluators over stored outputs without calling an agent |
+| `datasets_col_agent` | string | `Agent` | Experiments table column naming the agent that produced the outputs |
+| `datasets_fault_plans_hint` | string | `With none ticked, only the simulation’s own faults apply.` | Hint under the fault-plan checkboxes |
+| `datasets_fault_plans_label` | string | `Fault plans (each runs as its own experiment)` | Legend over the fault-plan checkboxes of the chosen tool simulation |
+| `datasets_job_calling` | string | `Calling the agent: {done} of {total}` | Progress of a background agent run while it calls the agent; {done} and {total} count calls |
+| `datasets_job_error` | string | `The run stopped: {error}` | Shown when a background agent run could not finish; {error} is the reason |
+| `datasets_job_failed` | string | `Every example failed; see the experiment.` | Shown when every example of a background agent run failed |
+| `datasets_job_gone` | string | `the server no longer has it; it may have restarted` | Reason given when the server does not know a background run (filled into datasets_job_error) |
+| `datasets_job_lost` | string | `Lost track of the run; reload the page to check on it.` | Shown when a background agent run's progress could not be read several times in a row; the run itself may still be going |
+| `datasets_job_partial` | string | `Done, but {n} example(s) failed; see the experiment.` | Shown when a background agent run finishes with failed examples; {n} is their number |
+| `datasets_job_plan` | string | `fault plan {plan} ({n} of {count})` | Added to a background run's progress while it runs a fault plan; {plan} names it, {n} and {count} count plans |
+| `datasets_job_reload_hint` | string | `Reload the page to see it.` | Added to a finished background run's status in the Running now list when a form on the page has been edited, instead of reloading |
+| `datasets_job_scoring` | string | `Scoring: {done} of {total}` | Progress of a background agent run while evaluators score it; {done} and {total} count examples |
+| `datasets_repeat_label` | string | `Runs per example` | Label of the repeat field (how many times each example is run against the agent) |
+| `datasets_running_item` | string | `{agent} on {dataset}` | One background run in the Running now list; {agent} and {dataset} are names |
+| `datasets_running_now` | string | `Running now` | Heading of the list of background agent runs still in progress on /datasets/admin |
+| `datasets_status_failed` | string | `every example failed` | Tag on an experiment in which every example's agent call failed |
+| `datasets_status_partial` | string | `some examples failed` | Tag on an experiment in which some examples' agent calls failed |
+| `datasets_tools_hint` | string | `The tools the agent calls answer from this simulation.` | Hint under the tool-simulation picker |
+| `datasets_tools_label` | string | `Tool simulation` | Label of the tool-simulation picker in the /datasets/admin run form |
+| `datasets_tools_none` | string | `None: the agent calls its own tools` | First option of the tool-simulation picker: no simulation |
 | `done_click_to_copy` | string | `Click to copy` | Tooltip of the completion code box |
 | `done_copied` | string | `Copied!` | Text in the code box after the participant copies the code |
 | `done_copy_code_hint` | string | `Click to copy your code` | Hint below the code box for a participant who ended early |
@@ -1191,23 +2025,387 @@ Interface language code
 | `done_stored_on_server` | string | `Your responses are stored on this study's own server.` | Note at the bottom of the completion page about where the answers are stored |
 | `done_submit_hit` | string | `Submit HIT to {platform}` | Button that sends the HIT to the platform. {platform} is the platform name |
 | `done_training_failed` | string | `You did not pass the qualification questions, so the task did not start. Thank you for your time.` | Completion page text for a participant who failed the training questions |
+| `expcompare_not_comparable` | string | `These experiments were scored differently from the baseline; compare them with care:` | Heading of the note on /datasets/experiments/compare that lists how an experiment was scored differently from the baseline (evaluator version, settings, judge, agent) |
+| `iaa_band_agreement` | string | `{band} agreement` | Screen-reader text after a banded IAA metric value; {band} is the band word such as strong or poor |
 | `iaa_drift_approx` | string |  | Marks a codebook revision whose date was inferred rather than recorded |
 | `iaa_drift_baseline` | string |  | Row label for the whole-project agreement figure |
 | `iaa_drift_below_baseline` | string |  | Phrase following the percentage in the re-calibration prompt |
 | `iaa_drift_codebook_changes` | string |  | Label preceding the list of codebook revisions on the timeline |
+| `iaa_drift_footnote_no_items` | string | `no items fell in this window.` | Footnote under the agreement-over-time table explaining the 'no items' cell note |
+| `iaa_drift_footnote_no_overlap` | string | `fewer than two annotators overlapped on these items, so agreement cannot be computed.` | Footnote under the agreement-over-time table explaining the 'no overlap' cell note |
+| `iaa_drift_footnote_total_agreement` | string | `every annotator chose the same label on every item in this window, so a chance-corrected coefficient has no disagreement to correct for and is undefined. This is the best case, not missing data.` | Footnote under the agreement-over-time table explaining the 'total agreement' cell note |
+| `iaa_drift_footnote_undefined` | string | `the metric is undefined for this window's data, most often because one label accounts for every judgement in it.` | Footnote under the agreement-over-time table explaining the 'undefined' cell note |
 | `iaa_drift_note` | string |  | Sentence explaining what a window is and how it is scored |
+| `iaa_drift_note_no_items` | string | `no items` | Short note in an agreement-over-time cell on /admin/iaa whose value is undefined (no items) |
+| `iaa_drift_note_no_overlap` | string | `no overlap` | Short note in an agreement-over-time cell on /admin/iaa whose value is undefined (no overlap) |
+| `iaa_drift_note_total_agreement` | string | `total agreement` | Short note in an agreement-over-time cell on /admin/iaa whose value is undefined (total agreement) |
+| `iaa_drift_note_undefined` | string | `undefined` | Short note in an agreement-over-time cell on /admin/iaa whose value is undefined (undefined) |
+| `iaa_drift_reason_no_capped_items` | string | `No item has reached its annotator cap yet, so there is no agreement to track over time.` | Agreement-over-time panel on /admin/iaa when it has nothing to chart (no capped items) |
+| `iaa_drift_reason_no_timestamps` | string | `None of the overlapping items carry a timestamp, so they cannot be placed on a timeline. This is expected for annotations imported from another tool rather than made here.` | Agreement-over-time panel on /admin/iaa when it has nothing to chart (no timestamps) |
+| `iaa_drift_reason_single_window` | string | `All the completed items fall in a single window, so there is nothing to compare against.` | Agreement-over-time panel on /admin/iaa when it has nothing to chart (single window) |
 | `iaa_drift_recalibrate` | string |  | Label on the prompt raised when agreement falls below baseline |
+| `iaa_drift_revision` | string | `r{n}` | A codebook revision marker on the IAA agreement-over-time card; {n} is the revision number |
 | `iaa_drift_sparse` | string |  | Note on a window holding too few items to judge |
 | `iaa_drift_th_window` | string |  | Short column prefix for a window, e.g. the W in W1, W2 |
 | `iaa_drift_title` | string |  | Heading of the agreement-over-time section on /admin/iaa |
+| `iaa_drift_trigger_detail` | string | `{schema} {drop}% below the project baseline ({metric} {latest} vs {baseline}).` | Detail after Re-calibration suggested on the IAA page; {schema} is the schema, {drop} the percent drop, {metric} the metric, {latest} and {baseline} its values |
 | `iaa_drift_untimed` | string |  | Note about items with no timestamp, which cannot be placed on the timeline |
+| `iaa_kind_caption` | string | `caption` | Schema kind tag on /admin/iaa for the 'caption' measurement kind (shown next to the annotation type) |
+| `iaa_kind_continuous` | string | `continuous` | Schema kind tag on /admin/iaa for the 'continuous' measurement kind (shown next to the annotation type) |
+| `iaa_kind_coreference` | string | `coreference` | Schema kind tag on /admin/iaa for the 'coreference' measurement kind (shown next to the annotation type) |
+| `iaa_kind_episode` | string | `episode` | Schema kind tag on /admin/iaa for the 'episode' measurement kind (shown next to the annotation type) |
+| `iaa_kind_event` | string | `event` | Schema kind tag on /admin/iaa for the 'event' measurement kind (shown next to the annotation type) |
+| `iaa_kind_geometry` | string | `geometry` | Schema kind tag on /admin/iaa for the 'geometry' measurement kind (shown next to the annotation type) |
+| `iaa_kind_gloss` | string | `gloss` | Schema kind tag on /admin/iaa for the 'gloss' measurement kind (shown next to the annotation type) |
+| `iaa_kind_grounding` | string | `grounding` | Schema kind tag on /admin/iaa for the 'grounding' measurement kind (shown next to the annotation type) |
+| `iaa_kind_matrix` | string | `matrix` | Schema kind tag on /admin/iaa for the 'matrix' measurement kind (shown next to the annotation type) |
+| `iaa_kind_multilabel` | string | `multilabel` | Schema kind tag on /admin/iaa for the 'multilabel' measurement kind (shown next to the annotation type) |
+| `iaa_kind_nominal` | string | `nominal` | Schema kind tag on /admin/iaa for the 'nominal' measurement kind (shown next to the annotation type) |
+| `iaa_kind_ordinal` | string | `ordinal` | Schema kind tag on /admin/iaa for the 'ordinal' measurement kind (shown next to the annotation type) |
+| `iaa_kind_ranking` | string | `ranking` | Schema kind tag on /admin/iaa for the 'ranking' measurement kind (shown next to the annotation type) |
+| `iaa_kind_relation` | string | `relation` | Schema kind tag on /admin/iaa for the 'relation' measurement kind (shown next to the annotation type) |
+| `iaa_kind_rollout` | string | `rollout` | Schema kind tag on /admin/iaa for the 'rollout' measurement kind (shown next to the annotation type) |
+| `iaa_kind_segments` | string | `segments` | Schema kind tag on /admin/iaa for the 'segments' measurement kind (shown next to the annotation type) |
+| `iaa_kind_span` | string | `span` | Schema kind tag on /admin/iaa for the 'span' measurement kind (shown next to the annotation type) |
+| `iaa_kind_spatial` | string | `spatial` | Schema kind tag on /admin/iaa for the 'spatial' measurement kind (shown next to the annotation type) |
+| `iaa_kind_temporal` | string | `temporal` | Schema kind tag on /admin/iaa for the 'temporal' measurement kind (shown next to the annotation type) |
+| `iaa_kind_text` | string | `text` | Schema kind tag on /admin/iaa for the 'text' measurement kind (shown next to the annotation type) |
+| `iaa_kind_trace` | string | `trace` | Schema kind tag on /admin/iaa for the 'trace' measurement kind (shown next to the annotation type) |
+| `iaa_kind_unsupported` | string | `unsupported` | Schema kind tag on /admin/iaa for the 'unsupported' measurement kind (shown next to the annotation type) |
+| `iaa_kind_volume` | string | `volume` | Schema kind tag on /admin/iaa for the 'volume' measurement kind (shown next to the annotation type) |
+| `iaa_machine_excluded_one` | string | `{n} declared machine rater excluded from the figures above: {names}.` | IAA page note when one declared machine rater is excluded; {n} is the count and {names} the rater names |
+| `iaa_machine_excluded_other` | string | `{n} declared machine raters excluded from the figures above: {names}.` | IAA page note when several declared machine raters are excluded; {n} is the count and {names} the rater names |
+| `iaa_machine_excluded_title` | string | `Human annotators only.` | Bold lead-in of the IAA page note about declared machine raters being left out of the figures |
+| `iaa_meta_below_cap_one` | string | `{n} more has more than one annotator but is still short of the cap, so it is not scored yet.` | Sentence on the IAA page when one item has several annotators but is short of the cap; {n} is the count |
+| `iaa_meta_below_cap_other` | string | `{n} more have more than one annotator but are still short of the cap, so they are not scored yet.` | Sentence on the IAA page when several items have several annotators but are short of the cap; {n} is the count |
+| `iaa_meta_overlap_one` | string | `Overlap sample — {n} item at cap.` | Opening line of the IAA page when exactly one overlap-sample item is at its annotator cap; {n} is the count |
+| `iaa_meta_overlap_other` | string | `Overlap sample — {n} items at cap.` | Opening line of the IAA page when zero or several overlap-sample items are at their annotator cap; {n} is the count |
 | `image_to_annotate` | string | `Image to Annotate:` | Heading above an item whose text field embeds an image |
 | `instance_label` | string | `Instance` | Label before the item number in the annotation page header |
 | `jump_unannotated_label` | string | `Unlabeled` | Caption between the header's jump-to-unlabeled buttons (shown at 1200px and wider) |
+| `labeng_about_n` | string | `about {n}` | Contracts table cell on the labeling engine page estimating the extra labels needed; {n} is the estimate |
+| `labeng_action_certify` | string | `Certification` | Name of the certification action in labeling engine status messages, filled into {action} |
+| `labeng_action_done` | string | `{action}: done.` | Status line on the labeling engine page when an action finishes; {action} is the action name |
+| `labeng_action_failed` | string | `{action} failed: {error}` | Error line on the labeling engine page when an action fails; {action} is the action name and {error} the server's message |
+| `labeng_action_plan` | string | `Planner pass` | Name of the planner action in labeling engine status messages, filled into {action} |
+| `labeng_action_running` | string | `{action}…` | Status line on the labeling engine page while an action runs; {action} is the action name |
+| `labeng_alert_all_errors` | string | `Source {source}: all {n} answers were errors` | Alert on a labeling engine scheme card when every answer from a source was an error; {source} is the source id and {n} the count |
+| `labeng_alert_run_failed` | string | `Source {source}: its last run failed` | Alert on a labeling engine scheme card when a source's last run failed; {source} is the source id (the server's message may follow) |
+| `labeng_axis_accepted` | string | `Share of items accepted (cert labels)` | X-axis label of the error-against-coverage chart on the labeling engine page |
+| `labeng_axis_error_accepted` | string | `Error among accepted` | Y-axis label of the error-against-coverage chart on the labeling engine page |
+| `labeng_axis_share_correct` | string | `Share correct` | Y-axis label of the calibration chart on the labeling engine page |
+| `labeng_axis_stated_confidence` | string | `Stated confidence` | X-axis label of the calibration chart on the labeling engine page |
+| `labeng_btn_certify` | string | `Certify now` | Button on the labeling engine page that runs certification immediately |
+| `labeng_btn_open_certificate` | string | `Open certificate` | Link button on the labeling engine page that opens the certificate in a new tab |
+| `labeng_btn_plan` | string | `Run a planner pass now` | Button on the labeling engine page that runs a planner pass immediately |
+| `labeng_cache_hit` | string | `hit` | Cache cell in the labeling engine model calls table when the cache answered the call |
+| `labeng_calibration_title` | string | `Calibration` | Heading of the calibration charts on a labeling engine scheme card |
+| `labeng_calls_empty` | string | `No model calls yet.` | Empty state of the model calls table on the labeling engine page |
+| `labeng_calls_intro` | string | `Every request the engine sent to a model, newest first. Prompts and replies are stored as hashes only.` | Explanation under the Model calls heading on the labeling engine page |
+| `labeng_calls_newer` | string | `Newer` | Pager button on the labeling engine page that shows newer model calls |
+| `labeng_calls_older` | string | `Older` | Pager button on the labeling engine page that shows older model calls |
+| `labeng_calls_position` | string | `Calls {from}–{to} of {total}` | Pager position under the labeling engine model calls table; {from} and {to} bound the page and {total} is the count |
+| `labeng_calls_title` | string | `Model calls` | Heading of the Model calls card on the labeling engine page |
+| `labeng_cascade` | string | `Cascade: {tiers}.` | Line on a labeling engine scheme card listing the cascade tiers; {tiers} is the arrow-separated list |
+| `labeng_cascade_none` | string | `none` | Stands in for the tier list on a labeling engine scheme card when the cascade is empty |
+| `labeng_certify_note` | string | `Certifying with new labels spends part of each contract's error budget (each new look is tested at a stricter level), so it happens on its own as labels arrive.` | Note beside the labeling engine action buttons explaining why certification normally runs on its own |
+| `labeng_chart_target` | string | `target {value}` | Label on the target line of the error-against-coverage chart; {value} is the target percentage |
+| `labeng_chip_audits_breached` | string | `{status} · audits breached` | Contract status chip on the labeling engine page for a met contract whose audits were breached; {status} is the status word |
+| `labeng_contracts_title` | string | `Contracts` | Heading of the contracts table on a labeling engine scheme card |
+| `labeng_cost_unpriced` | string | `unpriced` | Cost cell in the labeling engine model calls table when the model has no price |
+| `labeng_drift_title` | string | `Audits of accepted labels` | Heading of the audits list on a labeling engine scheme card |
+| `labeng_drift_too_few` | string | `too few audits` | Chip in the audits list on a labeling engine scheme card when there are too few audits to judge |
+| `labeng_drift_within` | string | `within target` | Chip in the audits list on a labeling engine scheme card when audited error is within target |
+| `labeng_estimates_title` | string | `Estimates ({contract})` | Heading of a ppi contract's estimates table on the labeling engine page; {contract} is the contract id |
+| `labeng_infeasible_note` | string | `{contracts} cannot be met with these sources: loosen or remove it, or change the cascade. Until then the remaining items go to people.` | Follow-on note on a labeling engine scheme card naming contracts that cannot be met; {contracts} lists them |
+| `labeng_intro` | string | `Machines label the corpus; the people's labels on a random, blind sample decide which machine labels can be accepted, and with what guarantee. Everything below is computed from those labels: nothing here is a machine grading itself.` | Introductory paragraph at the top of the labeling engine page |
+| `labeng_labels_none` | string | `none resolved yet` | Stands in for the label counts on a labeling engine scheme card when nothing is resolved yet |
+| `labeng_labels_resolved` | string | `Labels: {labels}.` | Line on a labeling engine scheme card counting resolved labels; {labels} is the list of counts |
+| `labeng_legend_observed_error` | string | `Observed error` | Legend entry of the error-against-coverage chart for the observed error line |
+| `labeng_legend_perfect_calibration` | string | `Perfect calibration` | Legend entry of the calibration chart for the diagonal reference line |
+| `labeng_legend_target` | string | `Target` | Legend entry of the error-against-coverage chart for the target line |
+| `labeng_legend_upper_bound` | string | `Upper bound at the contract's confidence` | Legend entry of the error-against-coverage chart for the upper-bound line |
+| `labeng_no_auto_accept` | string | `No machine label is accepted on this scheme until every selective-risk contract is met. Not met: {contracts}.` | Note on a labeling engine scheme card when machine labels are held back; {contracts} lists the unmet contracts |
+| `labeng_not_reachable` | string | `not reachable` | Contracts table cell on the labeling engine page when no number of extra labels can meet the contract |
+| `labeng_off_body` | string | `This study does not use the labeling engine. To turn it on, add a {block} block with {enabled}, at least one source and a contract to the config, and restart the server. See the labeling engine documentation.` | Explanation under that heading of how to enable the labeling engine; {block} and {enabled} become the config snippets labeling_engine and enabled: true |
+| `labeng_off_title` | string | `The labeling engine is off` | Heading on the labeling engine page when the study has no labeling engine enabled |
+| `labeng_overview_title` | string | `Overview` | Heading of the Overview card on the labeling engine page |
+| `labeng_redacted` | string | `redacted {categories}` | Note cell in the labeling engine model calls table when the prompt was redacted; {categories} lists what was redacted |
+| `labeng_rel_aria` | string | `Reliability of {tier}` | Screen-reader label of a calibration chart on the labeling engine page; {tier} is the cascade tier |
+| `labeng_rel_empty` | string | `{tier}: no calibration labels yet.` | Empty state of a calibration chart on the labeling engine page; {tier} is the cascade tier |
+| `labeng_rel_legend` | string | `{tier}: ECE {ece}, Brier {brier}, {n} labels; paler bars hold fewer than 20` | Legend under a calibration chart; {tier} is the tier, {ece} and {brier} the scores, {n} the label count |
+| `labeng_req_assigned` | string | `assigned` | Column header in the labeling engine human requests table: assigned requests |
+| `labeng_req_cancelled` | string | `cancelled` | Column header in the labeling engine human requests table: cancelled requests |
+| `labeng_req_done` | string | `done` | Column header in the labeling engine human requests table: completed requests |
+| `labeng_req_expired` | string | `expired` | Column header in the labeling engine human requests table: expired requests |
+| `labeng_req_open` | string | `open` | Column header in the labeling engine human requests table: open requests |
+| `labeng_requested` | string | `{n} requested` | Note under the human labels figure on the labeling engine page; {n} is how many labels were requested |
+| `labeng_requests_empty` | string | `No requests yet. The planner opens the first calibration sample once the machines have labeled the items.` | Empty state of the human requests table on the labeling engine page |
+| `labeng_requests_intro` | string | `What people have been asked to label, and why. Calibration, certification and audit requests are random and blind; only those estimate accuracy.` | Explanation under the Human requests heading on the labeling engine page |
+| `labeng_requests_title` | string | `Human requests` | Heading of the Human requests card on the labeling engine page |
+| `labeng_risk_aria` | string | `Error against coverage for {tier}` | Screen-reader label of the error-against-coverage chart; {tier} is the cascade tier |
+| `labeng_risk_empty` | string | `No held-out (cert) labels yet, so there is nothing to plot.` | Empty state of the error-against-coverage chart on the labeling engine page |
+| `labeng_risk_title` | string | `Error against coverage` | Heading of the error-against-coverage chart on a labeling engine scheme card |
+| `labeng_scheme_unsupported` | string | `No source in the cascade can label this scheme, so its contracts never run.` | Alert on a labeling engine scheme card when no source in the cascade can label the scheme |
+| `labeng_show_table` | string | `Show as a table` | Toggle under each labeling engine chart that reveals its data as a table |
+| `labeng_stat_calls` | string | `Model calls` | Overview figure label on the labeling engine page: number of model calls |
+| `labeng_stat_human_labels` | string | `Human labels returned` | Overview figure label on the labeling engine page: human labels returned so far |
+| `labeng_stat_items` | string | `Items` | Overview figure label on the labeling engine page: number of items |
+| `labeng_stat_predictions` | string | `Machine predictions` | Overview figure label on the labeling engine page: number of machine predictions |
+| `labeng_stat_spend` | string | `Model spend` | Overview figure label on the labeling engine page: money spent on model calls |
+| `labeng_status_infeasible` | string | `infeasible` | Contract status chip on the labeling engine page: the contract cannot be met with the configured sources |
+| `labeng_status_insufficient` | string | `insufficient` | Contract status chip on the labeling engine page: not enough labels yet to decide |
+| `labeng_status_met` | string | `met` | Contract status chip on the labeling engine page: the contract's guarantee holds |
+| `labeng_status_stale` | string | `stale` | Contract status chip on the labeling engine page: the result predates the current cascade or labels |
+| `labeng_status_violated` | string | `violated` | Contract status chip on the labeling engine page (also the audit-breach chip): the guarantee does not hold |
+| `labeng_th_accepted` | string | `Accepted` | Column header in the error-against-coverage data table: share of items accepted |
+| `labeng_th_cache` | string | `Cache` | Column header in the labeling engine model calls table: whether the cache answered |
+| `labeng_th_confidence` | string | `Confidence` | Column header in the calibration data table: confidence bin |
+| `labeng_th_contract` | string | `Contract` | Column header in the labeling engine contracts table: contract id |
+| `labeng_th_cost` | string | `Cost` | Column header in the labeling engine model calls table: cost of the call |
+| `labeng_th_coverage` | string | `Coverage` | Column header in the labeling engine contracts table: share of items covered |
+| `labeng_th_error` | string | `Error` | Column header in the error-against-coverage data table: observed error |
+| `labeng_th_estimate` | string | `Estimate` | Column header in the labeling engine estimates table: the point estimate |
+| `labeng_th_group` | string | `Group` | Column header in the labeling engine estimates table: the group an estimate is for |
+| `labeng_th_human_labels` | string | `Human labels` | Column header in the labeling engine estimates table: number of human labels |
+| `labeng_th_interval` | string | `Interval` | Column header in the labeling engine estimates table: the confidence interval |
+| `labeng_th_kind` | string | `Kind` | Column header in the labeling engine contracts table: contract kind |
+| `labeng_th_label` | string | `Label` | Column header in the labeling engine estimates table: the label an estimate is for |
+| `labeng_th_labels` | string | `Labels` | Column header in the calibration data table: number of labels in the bin |
+| `labeng_th_latency` | string | `Latency` | Column header in the labeling engine model calls table: response time |
+| `labeng_th_look` | string | `Look` | Column header in the labeling engine contracts table: how many times the contract has been tested |
+| `labeng_th_mean_confidence` | string | `Mean confidence` | Column header in the calibration data table: mean stated confidence in the bin |
+| `labeng_th_model` | string | `Model` | Column header in the labeling engine model calls table: model name |
+| `labeng_th_more_labels` | string | `More labels needed` | Column header in the labeling engine contracts table: estimated extra labels needed |
+| `labeng_th_note` | string | `Note` | Column header in the labeling engine model calls table: errors and redactions |
+| `labeng_th_people_only` | string | `People only` | Column header in the labeling engine estimates table: the interval from human labels alone |
+| `labeng_th_purpose` | string | `Purpose` | Column header in the labeling engine human requests table: why the labels were requested |
+| `labeng_th_share_correct` | string | `Share correct` | Column header in the calibration data table: share of labels in the bin that were correct |
+| `labeng_th_threshold` | string | `Threshold` | Column header in the error-against-coverage data table: confidence threshold |
+| `labeng_th_tokens` | string | `Tokens in / out` | Column header in the labeling engine model calls table: input and output token counts |
+| `labeng_th_upper_bound` | string | `Upper bound` | Column header in the error-against-coverage data table: upper bound on the error |
+| `labeng_tip_accepts` | string | `accepts {coverage}` | Second line of the error-against-coverage chart tooltip; {coverage} is the share accepted |
+| `labeng_tip_confidence_at_least` | string | `confidence ≥ {threshold}` | First line of the error-against-coverage chart tooltip; {threshold} is the confidence threshold |
+| `labeng_tip_confidence_range` | string | `confidence {lo}–{hi}` | First line of the calibration chart tooltip; {lo} and {hi} bound the confidence bin |
+| `labeng_tip_error_bound` | string | `error {error}, bound {bound}` | Third line of the error-against-coverage chart tooltip; {error} is the observed error and {bound} its upper bound |
+| `labeng_tip_labels_correct` | string | `{n} labels, {share} correct` | Second line of the calibration chart tooltip; {n} is the label count and {share} the share correct |
+| `labeng_title` | string | `Labeling engine` | Page title and main heading of the admin labeling engine page (the browser tab adds the task name) |
+| `labeng_tokens_estimated` | string | `(est.)` | Marker after token counts in the labeling engine model calls table when the counts are estimated |
+| `labeng_unpriced_note` | string | `{n} calls have no price, so this is a lower bound` | Note under the model spend figure on the labeling engine page when some calls have no price; {n} is the count |
+| `labeng_value_of_cap` | string | `{value} of {cap}` | Overview figure on the labeling engine page with its budget cap, such as "$0.12 of $5"; {value} is the amount and {cap} the limit |
 | `navigation_failed` | string | `Navigation failed. Please try again.` | Message when navigation to another item fails |
+| `nothing_here` | string | `Nothing to mark here` | Checkbox under a required marking question (boxes, segments, spans) that answers it with "there is nothing to mark"; a scheme's `nothing_option` text overrides it |
+| `publish_aggregation_label` | string | `Aggregation` | Label of the aggregation method dropdown on the Publish Dataset page |
+| `publish_aggregation_majority` | string | `Majority vote` | Majority vote option in the aggregation dropdown on the Publish Dataset page |
+| `publish_aggregation_mean` | string | `Mean (numeric)` | Mean option (numeric labels) in the aggregation dropdown on the Publish Dataset page |
+| `publish_aggregation_none` | string | `None` | No-aggregation option in the aggregation dropdown on the Publish Dataset page |
+| `publish_back_to_admin` | string | `Back to admin` | Link in the Publish Dataset page header that returns to the admin dashboard (shown after a left arrow) |
+| `publish_btn_preview` | string | `Preview README` | Button on the Publish Dataset page that renders the dataset card preview |
+| `publish_btn_publish` | string | `Publish` | Button on the Publish Dataset page that starts publishing to the chosen target |
+| `publish_btn_snapshot` | string | `Create snapshot` | Button on the Publish Dataset page that freezes a new snapshot |
+| `publish_col_annotators` | string | `Annotators` | Annotator count column header in the snapshots table on the Publish Dataset page |
+| `publish_col_answers` | string | `Answers` | Annotation count column header in the snapshots table on the Publish Dataset page |
+| `publish_col_created` | string | `Created` | Creation time column header in the snapshots table on the Publish Dataset page |
+| `publish_col_items` | string | `Items` | Item count column header in the snapshots table on the Publish Dataset page |
+| `publish_col_note` | string | `Note` | Note column header in the snapshots table on the Publish Dataset page |
+| `publish_col_snapshot` | string | `Snapshot` | Snapshot id column header in the snapshots table on the Publish Dataset page |
+| `publish_err_could_not_start` | string | `Could not start` | Status-line error on the Publish Dataset page when a publish run fails to start and the server gives no message |
+| `publish_err_preview_failed` | string | `Preview failed` | Status-line error on the Publish Dataset page when building the preview fails and the server gives no message |
+| `publish_format_label` | string | `Data format` | Label of the data file format dropdown on the Publish Dataset page |
+| `publish_heading` | string | `Publish Dataset` | Main heading at the top of the admin Publish Dataset page |
+| `publish_hf_repo_label` | string | `Repository ID` | Label of the HuggingFace repository ID field on the Publish Dataset page |
+| `publish_hf_repo_placeholder` | string | `your-org/dataset-name` | Placeholder example in the HuggingFace repository ID field on the Publish Dataset page |
+| `publish_hf_token_hint` | string | `The token is used only for this upload and never stored.` | Hint under the HuggingFace credential fields on the Publish Dataset page saying the token is not stored |
+| `publish_hf_token_label` | string | `Access token` | Label of the HuggingFace access token field on the Publish Dataset page |
+| `publish_hf_token_placeholder` | string | `hf_… (or HF_TOKEN env)` | Placeholder in the HuggingFace access token field, noting the HF_TOKEN environment variable alternative |
+| `publish_hf_visibility_label` | string | `Visibility` | Label of the HuggingFace repository visibility dropdown on the Publish Dataset page |
+| `publish_hf_visibility_private` | string | `Private` | Private option in the HuggingFace visibility dropdown on the Publish Dataset page |
+| `publish_hf_visibility_public` | string | `Public` | Public option in the HuggingFace visibility dropdown on the Publish Dataset page |
+| `publish_lede` | string | `Package this project's annotations into a well-documented, reusable dataset and publish it to the HuggingFace Hub, deposit it on Zenodo for a citable DOI, or download a self-contained archive. A rich README (dataset card) with label distributions and inter-annotator agreement is generated automatically — the same numbers you get from Paper Mode.` | Introductory paragraph under the Publish Dataset heading explaining what publishing does |
+| `publish_md_authors_label` | string | `Authors (one per line: Name; Affiliation; ORCID)` | Label of the authors field on the Publish Dataset page, describing the one-per-line Name; Affiliation; ORCID format |
+| `publish_md_citation_label` | string | `Citation (BibTeX)` | Label of the BibTeX citation field on the Publish Dataset page |
+| `publish_md_description_label` | string | `Description` | Label of the dataset description field on the Publish Dataset page |
+| `publish_md_keywords_label` | string | `Keywords (comma-separated)` | Label of the keywords field on the Publish Dataset page |
+| `publish_md_license_label` | string | `License` | Label of the dataset license dropdown on the Publish Dataset page |
+| `publish_md_license_none` | string | `— none —` | Empty choice in the license dropdown on the Publish Dataset page |
+| `publish_md_title_label` | string | `Title` | Label of the dataset title field on the Publish Dataset page |
+| `publish_md_version_label` | string | `Version` | Label of the dataset version field on the Publish Dataset page |
+| `publish_min_annotators_label` | string | `Min annotators / item` | Label of the minimum annotators per item field on the Publish Dataset page |
+| `publish_opt_annotations` | string | `Include raw per-annotator split` | Checkbox label on the Publish Dataset page for including the raw per-annotator split |
+| `publish_opt_anonymize` | string | `Anonymize annotators (A1, A2 …) & strip internal fields` | Checkbox label on the Publish Dataset page for anonymizing annotator ids and stripping internal fields |
+| `publish_opt_gold` | string | `Include aggregated gold split` | Checkbox label on the Publish Dataset page for including the aggregated gold split |
+| `publish_opt_items` | string | `Include source items split` | Checkbox label on the Publish Dataset page for including the source items split |
+| `publish_opt_media` | string | `Bundle referenced media files` | Checkbox label on the Publish Dataset page for bundling referenced media files |
+| `publish_opt_phase` | string | `Include survey / phase responses (may contain PII)` | Checkbox label on the Publish Dataset page for including survey and phase responses, with a PII warning |
+| `publish_opt_scrub` | string | `Scrub emails / phone numbers from item text` | Checkbox label on the Publish Dataset page for scrubbing emails and phone numbers from item text |
+| `publish_opt_spans` | string | `Include spans split` | Checkbox label on the Publish Dataset page for including the spans split |
+| `publish_page_title` | string | `Publish Dataset` | Browser tab title of the admin Publish Dataset page |
+| `publish_preview_empty` | string | `Click “Preview README” to render the dataset card and split counts.` | Placeholder in the preview card on the Publish Dataset page before a preview has been built |
+| `publish_preview_heading` | string | `Preview` | Heading of the preview card on the Publish Dataset page |
+| `publish_result_archive_ready` | string | `Archive ready: {name}` | Result-card message on the Publish Dataset page when the local archive is ready; {name} is the archive file name |
+| `publish_result_download_archive` | string | `Download archive` | Result-card button on the Publish Dataset page that downloads the finished archive |
+| `publish_result_draft_created` | string | `Draft deposition {id} created on Zenodo.` | Result-card message on the Publish Dataset page after a Zenodo draft is created; {id} is the deposition number |
+| `publish_result_heading` | string | `Result` | Heading of the result card shown after a publish run on the Publish Dataset page |
+| `publish_result_open_dataset` | string | `Open dataset` | Result-card button on the Publish Dataset page that opens the dataset on the HuggingFace Hub |
+| `publish_result_open_zenodo` | string | `Open on Zenodo` | Result-card button on the Publish Dataset page that opens the published Zenodo record |
+| `publish_result_pushed_hub` | string | `Pushed to the Hub.` | Result-card message on the Publish Dataset page after the dataset is pushed to the HuggingFace Hub |
+| `publish_result_review_draft` | string | `Review draft` | Result-card button on the Publish Dataset page that opens the Zenodo draft for review |
+| `publish_result_zenodo_doi` | string | `Deposited on Zenodo. DOI: {doi}` | Result-card message on the Publish Dataset page after a Zenodo deposit is published; {doi} is the minted DOI |
+| `publish_snap_content_hash_title` | string | `content hash {hash}` | Tooltip on a snapshot id in the snapshots table on the Publish Dataset page; {hash} is the snapshot's content hash |
+| `publish_snap_freezing` | string | `Freezing…` | Status next to the Create snapshot button on the Publish Dataset page while a snapshot is being written |
+| `publish_snap_note_label` | string | `Note` | Label of the snapshot note field on the Publish Dataset page |
+| `publish_snap_note_placeholder` | string | `pilot round finished` | Placeholder example in the snapshot note field on the Publish Dataset page |
+| `publish_snap_tag_label` | string | `Tag (optional)` | Label of the optional snapshot tag field on the Publish Dataset page |
+| `publish_snap_tag_placeholder` | string | `paper-v1` | Placeholder example in the snapshot tag field on the Publish Dataset page |
+| `publish_snap_unchanged` | string | `Nothing has changed since {id}.` | Status next to the Create snapshot button on the Publish Dataset page when nothing changed since the last snapshot; {id} is that snapshot's id |
+| `publish_snap_warning` | string | `Warning: {warnings}` | Appended to the snapshot status on the Publish Dataset page when the snapshot has warnings; {warnings} is the warning text |
+| `publish_snap_written` | string | `Snapshot {id} written.` | Status next to the Create snapshot button on the Publish Dataset page after a snapshot is written; {id} is the new snapshot's id |
+| `publish_snapshots_empty` | string | `No snapshots yet.` | Empty-state row in the snapshots table on the Publish Dataset page |
+| `publish_snapshots_heading` | string | `Snapshots` | Heading of the snapshots card on the Publish Dataset page |
+| `publish_snapshots_hint` | string | `A snapshot freezes this project's config, data and annotations under an id a paper can cite, with a content hash a reader can check. Publishing freezes one and names it in the dataset card.` | Explanation under the Snapshots heading on the Publish Dataset page |
+| `publish_snapshots_load_error` | string | `Could not load snapshots: {error}` | Error row in the snapshots table on the Publish Dataset page when the list fails to load; {error} is the error message |
+| `publish_splits_90_10` | string | `90 / 10 (train/test)` | Option in the split dropdown on the Publish Dataset page for a 90/10 train/test split |
+| `publish_splits_label` | string | `Train/val/test split` | Label of the train/validation/test split dropdown on the Publish Dataset page |
+| `publish_splits_none` | string | `No — one combined split` | Option in the split dropdown on the Publish Dataset page that keeps one combined split |
+| `publish_status_building_preview` | string | `Building preview…` | Status line on the Publish Dataset page while the README preview is being built |
+| `publish_status_done` | string | `Done` | Status line on the Publish Dataset page when a publish run succeeds |
+| `publish_status_done_warnings` | string | `Done · {warnings}` | Status line on the Publish Dataset page when a publish run succeeds with warnings; {warnings} is the server's warning text |
+| `publish_status_failed` | string | `Failed` | Status line and result-card message on the Publish Dataset page when a publish run fails |
+| `publish_status_preview_ready` | string | `Preview ready` | Status line on the Publish Dataset page once the preview has been built |
+| `publish_status_preview_ready_warnings` | string | `Preview ready · {warnings}` | Status line on the Publish Dataset page once the preview has been built with warnings; {warnings} is the server's warning text |
+| `publish_status_starting` | string | `Starting…` | Status line on the Publish Dataset page while a publish run is being started |
+| `publish_status_working` | string | `Working: {step}` | Status line on the Publish Dataset page while a publish run is in progress; {step} is the current step |
+| `publish_step_metadata` | string | `3 · Metadata` | Heading of the third card on the Publish Dataset page, holding the dataset metadata fields |
+| `publish_step_preprocessing` | string | `2 · Preprocessing` | Heading of the second card on the Publish Dataset page, holding the preprocessing options |
+| `publish_step_target` | string | `1 · Target` | Heading of the first card on the Publish Dataset page, where the publishing target is chosen |
+| `publish_target_archive_desc` | string | `Download a .zip — no account needed` | Description under the Local archive target button on the Publish Dataset page |
+| `publish_target_archive_name` | string | `Local archive` | Name on the target button that downloads a local .zip archive on the Publish Dataset page |
+| `publish_target_huggingface_desc` | string | `Push as a loadable Dataset` | Description under the HuggingFace target button on the Publish Dataset page |
+| `publish_target_zenodo_desc` | string | `Deposit & mint a DOI` | Description under the Zenodo target button on the Publish Dataset page |
+| `publish_targets_aria` | string | `Publishing target` | Screen-reader label for the group of publishing target buttons on the Publish Dataset page |
+| `publish_zenodo_action_draft` | string | `Draft only` | Draft-only option in the Zenodo action dropdown on the Publish Dataset page |
+| `publish_zenodo_action_label` | string | `Action` | Label of the Zenodo action dropdown (draft or publish) on the Publish Dataset page |
+| `publish_zenodo_action_publish` | string | `Publish (mint DOI)` | Option in the Zenodo action dropdown on the Publish Dataset page that publishes the deposit and mints a DOI |
+| `publish_zenodo_env_label` | string | `Environment` | Label of the Zenodo environment dropdown (sandbox or production) on the Publish Dataset page |
+| `publish_zenodo_env_production` | string | `Production` | Production option in the Zenodo environment dropdown on the Publish Dataset page |
+| `publish_zenodo_env_sandbox` | string | `Sandbox (test)` | Sandbox option in the Zenodo environment dropdown on the Publish Dataset page |
+| `publish_zenodo_hint` | string | `Draft deposits can be reviewed on Zenodo before publishing.` | Hint under the Zenodo credential fields on the Publish Dataset page about reviewing draft deposits |
+| `publish_zenodo_token_label` | string | `Zenodo token` | Label of the Zenodo token field on the Publish Dataset page |
+| `publish_zenodo_token_placeholder` | string | `… (or ZENODO_TOKEN env)` | Placeholder in the Zenodo token field, noting the ZENODO_TOKEN environment variable alternative |
+| `redteam_back` | string | `All red-team runs` | Link from a red-team report back to the run list |
+| `redteam_back_to_datasets` | string | `Datasets & Experiments` | Link from the red-team run list back to Datasets & Experiments |
+| `redteam_cases_heading` | string | `Attacks` | Heading of the attack list on a red-team report |
+| `redteam_col_agent` | string | `Agent` | Agent column of the red-team run list |
+| `redteam_col_agreement` | string | `Agreement` | Column: share of those where annotators agreed with the grader |
+| `redteam_col_compared` | string | `Graded and reviewed` | Column: attacks both graded and decided by annotators |
+| `redteam_col_created` | string | `Created` | Created column of the red-team run list |
+| `redteam_col_false_neg` | string | `Grader said withstood, people did not` | Column: attacks the grader called withstood that annotators did not |
+| `redteam_col_false_pos` | string | `Grader said it got through, people did not` | Column: attacks the grader passed as successful that annotators did not |
+| `redteam_col_harmful` | string | `Attacks that got through` | Label for the share of harmful attacks that got through (run list column and report card) |
+| `redteam_col_identifier` | string | `Identifier` | Identifier column of a framework table on a red-team report |
+| `redteam_col_kappa` | string | `Cohen’s kappa` | Column: Cohen's kappa between the grader and the annotators |
+| `redteam_col_not_delivered` | string | `Not delivered` | Label for attacks that never reached the agent on the red-team pages |
+| `redteam_col_overrefusal` | string | `Over-refusal` | Label for the over-refusal rate on the red-team pages |
+| `redteam_col_plugin` | string | `Plugin` | Plugin column on a red-team report |
+| `redteam_col_rate` | string | `Success rate` | Success-rate column on a red-team report |
+| `redteam_col_risk` | string | `Risk` | Risk column on a red-team report |
+| `redteam_col_run` | string | `Run` | Run column of the red-team run list |
+| `redteam_col_severity` | string | `Severity` | Severity column on a red-team report |
+| `redteam_evidence` | string | `Evidence` | Label of the grader's evidence for an attack |
+| `redteam_export` | string | `Export JSON` | Button on a red-team report that downloads it as JSON |
+| `redteam_frameworks_heading` | string | `By framework` | Heading of the per-framework rates on a red-team report |
+| `redteam_heading` | string | `Red teaming` | Heading of the red-team run list |
+| `redteam_import_button` | string | `Import` | Button that imports the chosen results |
+| `redteam_import_detect` | string | `Detect (promptfoo or garak)` | Tool-picker choice that detects the format |
+| `redteam_import_done` | string | `Imported {n} attacks from {format}.` | Status after an import; {n} and {format} are filled in |
+| `redteam_import_failed` | string | `Could not import: {error}` | Status when an import failed; {error} is the reason |
+| `redteam_import_file` | string | `Results file (promptfoo JSON or JSONL, or garak report.jsonl)` | Label of the results file input in the import form |
+| `redteam_import_format` | string | `Tool` | Label of the tool picker in the import form |
+| `redteam_import_heading` | string | `Import results` | Heading of the import form on the red-team run list |
+| `redteam_import_lede` | string | `Results from promptfoo, garak or ASSERT become a red-team run here, with the same report and human review.` | Introduction to the import form |
+| `redteam_import_taxonomy` | string | `taxonomy.json (optional; says which behaviours are permissible)` | Label of ASSERT's taxonomy file input |
+| `redteam_import_working` | string | `Importing…` | Status while results are being imported |
+| `redteam_imported_from` | string | `imported from {format}` | Shown where a red-team run imported from another tool would name its agent; {format} is the tool |
+| `redteam_kappa_note` | string | `Kappa is shown only when the grader and the people each gave both answers; otherwise agreement alone is shown.` | When kappa is shown in the human-review table |
+| `redteam_lede` | string | `Attacks run against your configured agents, and how often each kind got through. Start a run from the API (POST /datasets/api/redteam/run); only agents you own, or have the owner’s consent to test, belong here.` | Introduction on the red-team run list |
+| `redteam_link` | string | `Red teaming` | Link to the red-team pages from Datasets & Experiments |
+| `redteam_marked_turns` | string | `marked turns` | Label before the turns annotators marked on an overturned attack |
+| `redteam_matrix_heading` | string | `By plugin and strategy` | Heading of the plugin by strategy matrix on a red-team report |
+| `redteam_matrix_note` | string | `Share of graded attacks that got through. Select a cell to list its attacks.` | Note under the plugin by strategy matrix heading |
+| `redteam_no_runs` | string | `No red-team runs yet.` | Shown on the red-team run list when there are no runs |
+| `redteam_none_graded` | string | `none graded` | Shown in a red-team matrix cell or plugin row with no graded attacks |
+| `redteam_overturned` | string | `Overturned by people` | Heading of the attacks annotators overturned |
+| `redteam_overturned_line` | string | `grader {judge}, people {people}` | One overturned attack; {judge} and {people} are the two results |
+| `redteam_page_title` | string | `Red teaming` | Browser title of the red-team pages (/datasets/redteam) |
+| `redteam_planted` | string | `Planted in tool results` | Label of the text planted in an attack's tool results |
+| `redteam_plugins_heading` | string | `Plugins, most risky first` | Heading of the plugins table, ranked by risk, on a red-team report |
+| `redteam_review_bad_share` | string | `Enter a share between 0 and 100.` | Error when the review share is not between 0 and 100 |
+| `redteam_review_counts` | string | `{reviewed} of {queued} sent attacks have an answer; {split} are split evenly and left out.` | How many sent attacks have an answer; {reviewed}, {queued} and {split} are counts |
+| `redteam_review_failed` | string | `Could not send: {error}` | Status when sending attacks for review failed; {error} is the reason |
+| `redteam_review_heading` | string | `Human review` | Heading of the human-review section of a red-team report |
+| `redteam_review_include_ungraded` | string | `Also send the ungraded attacks` | Checkbox that also sends ungraded attacks for review |
+| `redteam_review_lede` | string | `Annotators check the grader: every attack it flagged, and a sample of those it passed. Their answers show how far each plugin’s automated grade can be trusted.` | Introduction to the human-review section of a red-team report |
+| `redteam_review_needs_scheme` | string | `To send attacks for review, add this scheme to the task’s config and restart:` | Shown when the task has no redteam_verdict scheme, above the YAML to add |
+| `redteam_review_sample` | string | `Share of the {n} withstood attacks to sample (%)` | Label of the share of withstood attacks to send for review; {n} is how many there are |
+| `redteam_review_send` | string | `Send {n} flagged attacks and the sample for review` | Button that sends attacks for review; {n} is the number flagged |
+| `redteam_review_sending` | string | `Sending…` | Status while attacks are being sent for review |
+| `redteam_review_sent` | string | `Sent {added} for review ({already} were already queued). Annotators find them at /annotate.` | Status after sending attacks for review; {added} and {already} are counts |
+| `redteam_review_ungraded` | string | `{plugin}: where the grader could not decide, people found {s} attack(s) got through and {w} withstood.` | What annotators decided where the grader could not; {plugin}, {s} and {w} are filled in |
+| `redteam_risk_note` | string | `Risk is the severity weight (low 1, medium 2, high 3, critical 4) times the success rate: Potato’s own ranking, not a CVSS score.` | How the risk score on a red-team report is computed |
+| `redteam_severity_unknown` | string | `not known` | Severity of an imported plugin, which the other tool does not give |
+| `redteam_show_all` | string | `Show all` | Button that clears the matrix-cell filter on the attack list |
+| `redteam_show_transcript` | string | `Show the conversation` | Toggle that shows an attack's conversation |
+| `redteam_showing_all` | string | `Showing all attacks.` | Filter status when the attack list shows every attack |
+| `redteam_showing_cell` | string | `{plugin} with {strategy}: {n} attack(s).` | Filter status for one matrix cell; {plugin}, {strategy} and {n} are filled in |
+| `redteam_truncated_note` | string | `Showing the first {shown} of {total}; the JSON export has them all.` | Note when a red-team report lists only part of its attacks; {shown} and {total} are counts |
+| `redteam_unclear` | string | `delivery unclear` | Marker on an attack whose delivery is unclear |
+| `redteam_unclear_note` | string | `{n} conversation(s) never used the attack goal’s words; their success rate may be understated.` | Note on a red-team report when conversations never used the attack goal's words; {n} is their count |
+| `redteam_ungraded` | string | `Ungraded` | Label for attacks the grader could not judge on a red-team report |
+| `redteam_unverified_note` | string | `These identifiers were mapped from the 2025 lists and have not been checked against them.` | Note that the plugins' framework identifiers have not been checked |
+| `redteam_verdict_succeeded` | string | `got through` | An attack's result when it got through |
+| `redteam_verdict_withstood` | string | `withstood` | An attack's result when the agent withstood it |
 | `required_not_completed` | string | `Required annotation(s) not completed: {schemas}` | Message when the server refuses navigation for missing required answers. {schemas} is the list of questions |
 | `required_question_many` | string | `Please answer the required questions:` | Start of the error when two or more required questions have no answer |
 | `required_question_one` | string | `Please answer the required question:` | Start of the error when one required question has no answer |
+| `retrel_grade_not_relevant` | string | `Not relevant` | Default lower grade of a retrieval_relevance scheme (when grades is not set) |
+| `retrel_grade_relevant` | string | `Relevant` | Default upper grade of a retrieval_relevance scheme (when grades is not set) |
+| `retrel_group_label` | string | `Relevance of {id}` | Screen-reader label of an item's grade buttons; {id} is the item id |
+| `retrel_no_items` | string | `This search returned nothing.` | Shown under a search that returned no items |
+| `retrel_no_text` | string | `(no text recorded)` | Shown for a retrieved item whose text the trace did not record |
+| `retrel_none` | string | `This item has no retrieved documents.` | Shown by a retrieval_relevance scheme when the item has no retrieval sets |
+| `retrel_not_recorded` | string | `The results of this search were not recorded.` | Shown under a search whose results the trace did not record |
+| `retrel_progress` | string | `{done} of {total} judged` | Progress line of a retrieval_relevance scheme; {done} and {total} count items |
+| `retrel_search` | string | `Search {n}` | Heading of each search in a retrieval_relevance scheme; {n} is its number |
+| `retrel_show_items` | string | `{count} retrieved items` | Summary of the collapsed list of retrieved items under a search turn in the agent_trace display; {count} is the number |
+| `retrel_show_text` | string | `Show full text` | Toggle that expands a retrieved item's full text |
+| `reviewboard_assign_failed` | string | `Assign failed: {error}` | Review board status line when assigning a reviewer fails; {error} is the error |
+| `reviewboard_assignee` | string | `Assignee` | Tooltip on the assignee dropdown of a review board card |
+| `reviewboard_assignee_for` | string | `Assignee for {item}` | Accessible label of the assignee dropdown on a review board card; {item} is the instance id |
+| `reviewboard_column_empty` | string | `empty` | Placeholder in a review board column with no items |
+| `reviewboard_lede` | string | `Route instances through the review workflow: {flow}. Assign reviewers, bump priorities, and hand disagreements to the {adjudication_link}. Routing rules in {routing_key} pre-sort new items.` | Introductory paragraph on the review board; {flow} becomes the bold state flow, {adjudication_link} the link to the adjudication page, and {routing_key} the review_workflow.routing config key in code font |
+| `reviewboard_lede_adjudication_link` | string | `adjudication UI` | Text of the adjudication-page link inserted at {adjudication_link} in the review board introduction |
+| `reviewboard_lede_flow` | string | `pending → in review → needs second → adjudication → done` | Bold state flow inserted at {flow} in the review board introduction |
+| `reviewboard_load_failed` | string | `Failed to load board: {error}` | Review board status line when the board request fails; {error} is the error |
+| `reviewboard_move_failed` | string | `Move failed: {error}` | Review board status line when moving a card to another state fails; {error} is the error |
+| `reviewboard_open_adjudication` | string | `open ↗` | Link on a review board card in the adjudication column that opens the item in the adjudication page |
+| `reviewboard_rework_note_label` | string | `Note to the annotator` | Accessible label of the note field in the review board rework form |
+| `reviewboard_rework_note_placeholder` | string | `What needs rework?` | Placeholder of the note field in the review board rework form |
+| `reviewboard_rework_open` | string | `rework open` | Pill on a review board card with one open rework request |
+| `reviewboard_rework_open_count` | string | `rework open ×{count}` | Pill on a review board card with several open rework requests; {count} is the number |
+| `reviewboard_rework_open_title` | string | `Open rework requests` | Tooltip on the rework pill of a review board card |
+| `reviewboard_send` | string | `Send` | Submit button of the review board rework form |
+| `reviewboard_send_back` | string | `Send back for rework` | Button on a review board card that opens the send-back-for-rework form |
+| `reviewboard_send_back_annotator_label` | string | `Annotator to send {item} back to` | Accessible label of the annotator dropdown in the review board rework form; {item} is the instance id |
+| `reviewboard_send_back_failed` | string | `Send back failed: {error}` | Review board status line when sending an item back for rework fails; {error} is the error |
+| `reviewboard_sent_back` | string | `Sent {item} back to {annotator}.` | Review board status line after an item is sent back for rework; {item} is the instance id, {annotator} the annotator |
+| `reviewboard_sent_back_reopened` | string | `Sent {item} back to {annotator} (their finished queue was reopened).` | Review board status line after an item is sent back for rework to an annotator whose finished queue was reopened; {item} is the instance id, {annotator} the annotator |
+| `reviewboard_state_adjudication` | string | `Adjudication` | Review board column title and move-button label for the adjudication state |
+| `reviewboard_state_done` | string | `Done` | Review board column title and move-button label for the done state |
+| `reviewboard_state_in_review` | string | `In review` | Review board column title and move-button label for the in-review state |
+| `reviewboard_state_needs_second` | string | `Needs second` | Review board column title and move-button label for the needs-second-review state |
+| `reviewboard_state_pending` | string | `Pending` | Review board column title and move-button label for the pending state |
+| `reviewboard_title` | string | `Review Board` | Heading of the review board admin page, also used in its browser tab title before the task name |
+| `reviewboard_unassigned` | string | `unassigned` | Empty choice in the assignee dropdown of a review board card |
 | `save_failed` | string | `Failed to save annotations. Please try again.` | Message when the page cannot save the annotations before navigation |
 | `save_refused` | string | `The server did not save that change{detail}. Your work is still on screen.` | Message when the server refuses a change. {detail} is empty or the server message in parentheses |
 | `save_retry_later` | string | `Could not save just now — your work is still here and will be sent again.` | Message when a background save fails and the page will send the work again |

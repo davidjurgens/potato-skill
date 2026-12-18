@@ -6,7 +6,7 @@ Search the Potato Showcase for a design close to the task you are building.
     python find_design.py --query "dialogue safety" --with-instructions
     python find_design.py --show text/argumentation-stance/argument-quality
 
-The showcase is 486 annotation task designs, most built from a published paper
+The showcase is 608 annotation task designs, most built from a published paper
 or dataset, at https://github.com/davidjurgens/potato-showcase. Each one is a
 `config.yaml` with real labels and real question wording, a `metadata.json` with
 the paper it came from, and sample data.
@@ -15,12 +15,13 @@ Two reasons to look there before writing a config from a field list:
 
   * **Question wording and label sets.** A scheme that a published paper used
     and reported agreement on beats one invented in a chat window.
-  * **Written instructions.** 327 of the 486 carry `annotation_instructions`,
+  * **Written instructions.** 442 of the 608 carry `annotation_instructions`,
     which is the part of a study this pack otherwise leaves you to write from
     nothing. See `writing-guidelines.md`.
 
-What it will not give you is a whole study: no design in the showcase has a
-`phases` block, a consent page or a training round. Take the questions from
+What it will not give you is a whole study: two of the 608 designs have a
+`phases` block (one training gate, one content-warning page) and none has a
+consent page or a post-study survey. Take the questions from
 there and the workflow from `worked-example.md`.
 
 The index is `showcase.manifest.json`, built by `scripts/generate_manifest.py`
