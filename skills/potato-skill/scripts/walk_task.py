@@ -22,7 +22,10 @@ Four things it exists to catch, each of which has shipped broken:
 
 By default it is deliberately generic: it picks the first available option for
 every question rather than annotating meaningfully. That proves the machinery
-works, not that the labels make sense. Two flags go further.
+works, not that the labels make sense. It cannot draw, so on a required marking
+scheme (spans, boxes, peaks, intervals, cells) it ticks "Nothing to mark here"
+and counts those items on a line of their own: the pages advanced, and the
+widget itself was not exercised. Two flags go further.
 
 `--grade` answers the gold and attention items from the files the config names,
 waits out `attention_checks.min_response_time`, and reports the verdict Potato
@@ -100,7 +103,7 @@ def _fresh_user() -> str:
 
 
 EMPTY_SCHEMES_JS = """
-() => {
+(preset) => {
   // Schemes with nothing recorded in them: no checked input, no text typed, no
   // option picked, no hidden value. `{}` and `[]` count as nothing, because that
   // is what the composite widgets initialise their hidden input to.
@@ -108,12 +111,24 @@ EMPTY_SCHEMES_JS = """
   for (const form of document.querySelectorAll('.annotation-form, [data-schema-name]')) {
     const name = form.getAttribute('data-schema-name') || form.id || '';
     if (!name) continue;
-    const checked = form.querySelector('input:checked');
-    const typed = [...form.querySelectorAll('input[type=text], textarea')]
+    // A checked box counts only if it is an answer: named, or the "Nothing to
+    // mark here" box. `microscopy` renders one unnamed checkbox per channel to
+    // show or hide it, checked by default, and counting those reported a
+    // required scheme with no answer as answered.
+    // `preset` lists the radios that were checked before the walk touched
+    // item 1 -- a widget's own setting, such as `interval_label`'s "Apply to:
+    // all channels" -- which say nothing about whether the scheme is answered.
+    const checked = [...form.querySelectorAll(
+        'input[name]:checked, input.nothing-here-checkbox:checked')]
+        .some(e => e.type !== 'radio' || !preset.includes(e.name + '=' + e.value));
+    // Named only, for the same reason: `microscopy`'s region-class select is
+    // unnamed and starts on its first class. A widget whose answer is typed
+    // into an unnamed box copies it into a hidden input, which `held` reads.
+    const typed = [...form.querySelectorAll('input[type=text][name], textarea[name]')]
         .some(e => (e.value || '').trim());
     const held = [...form.querySelectorAll('input[type=hidden]')]
         .some(e => (e.value || '').trim() && e.value.trim() !== '{}' && e.value.trim() !== '[]');
-    const picked = [...form.querySelectorAll('select')].some(e => (e.value || '').trim());
+    const picked = [...form.querySelectorAll('select[name]')].some(e => (e.value || '').trim());
     if (checked || typed || held || picked) continue;
     out.push({name: name,
               type: form.getAttribute('data-annotation-type') || ''});
@@ -121,6 +136,11 @@ EMPTY_SCHEMES_JS = """
   return out;
 }
 """
+
+
+#: Radios checked on item 1 before the walk answered anything, as
+#: `name=value`. Set by the walk; read by `_schemes_holding_nothing`.
+_PRESET_RADIOS: set = set()
 
 
 def _schemes_holding_nothing(page):
@@ -134,7 +154,7 @@ def _schemes_holding_nothing(page):
     evidence at all.
     """
     try:
-        return page.evaluate(EMPTY_SCHEMES_JS) or []
+        return page.evaluate(EMPTY_SCHEMES_JS, sorted(_PRESET_RADIOS)) or []
     except Exception:
         return None
 
@@ -680,6 +700,30 @@ def _middle_value(element) -> str:
     return str(int(value)) if value == int(value) else f"{value:.2f}"
 
 
+def _answer_nothing_here(page) -> int:
+    """Tick "Nothing to mark here" on each scheme the walk could not answer.
+
+    From 2.16.2 a required marking scheme (`span`, `image_annotation`,
+    `interval_label`, `peak_picking`, `microscopy` and others) carries this box,
+    and ticking it answers the question. The walk cannot draw, so on those
+    schemes it is the only answer available; on any scheme the earlier passes
+    did answer it is left alone. Potato stores the tick apart from the labels,
+    in `instance_id_to_nothing`, which the storage check reads.
+    """
+    empty = {s["name"] for s in (_schemes_holding_nothing(page) or [])}
+    touched = 0
+    for element in page.query_selector_all("input.nothing-here-checkbox"):
+        if element.get_attribute("data-schema") not in empty:
+            continue
+        try:
+            if element.is_visible() and not element.is_checked():
+                element.check()
+                touched += 1
+        except Exception:
+            pass
+    return touched
+
+
 def _answer_everything(page) -> int:
     """Answer every question visible on the page. Returns how many it touched.
 
@@ -720,6 +764,12 @@ def _answer_everything(page) -> int:
         group = _group_of(element, name)
         if name.startswith("span_label:::") or not element.is_visible():
             continue          # span chips select a label, they do not answer
+        # An unnamed checkbox is a control of the widget, not an answer:
+        # `microscopy`'s channel toggles, and "Nothing to mark here", which is
+        # handled last. Ticking the first one used up the scheme's turn, so a
+        # required microscopy question was never answered and the walk stuck.
+        if not name:
+            continue
         if group in seen_groups:
             continue
         seen_groups.add(group)
@@ -769,6 +819,7 @@ def _answer_everything(page) -> int:
 
     touched += _answer_selects(page)
     touched += _answer_composite_widgets(page)
+    touched += _answer_nothing_here(page)
 
     for selector in ("textarea", "input[type=text]", "input[type=search]"):
         for element in page.query_selector_all(selector):
@@ -936,6 +987,7 @@ def walk(url: str, task_dir: str | None, shots: str | None, max_steps: int,
             _settle(page)
 
         first_instance = None
+        preset_radios = set()
         for step in range(max_steps):
             where[0] = f"step{step}"
             served = time.monotonic()
@@ -962,6 +1014,16 @@ def walk(url: str, task_dir: str | None, shots: str | None, max_steps: int,
                 if remaining > 0:
                     page.wait_for_timeout(int(remaining * 1000))
 
+            # Radios already checked before the walk touches item 1 are the
+            # widgets' own settings, not answers: `interval_label`'s "Apply to:
+            # all channels" is checked on load, and counted as a restored
+            # answer on a revisit to an item where nothing was stored.
+            if step == 0:
+                preset_radios = _PRESET_RADIOS
+                preset_radios.clear()
+                preset_radios.update(page.evaluate(
+                    "() => [...document.querySelectorAll('input[type=radio]:checked')]"
+                    ".map(e => e.name + '=' + e.value)"))
             answered = 0
             if instance_id and instance_id in known:
                 # The told answer first: _answer_everything skips groups that
@@ -1104,17 +1166,18 @@ def walk(url: str, task_dir: str | None, shots: str | None, max_steps: int,
                     # `<scheme>:::<label>`, which keeps UI toggles and the go-to
                     # box out of the count. Ranges are left out: a slider
                     # always has a value, restored or not.
-                    restored = page.evaluate("""() => [
+                    restored = page.evaluate("""(preset) => [
+                        ...[...document.querySelectorAll("input[type=radio]:checked")]
+                            .filter(e => !preset.includes(e.name + '=' + e.value)),
                         ...document.querySelectorAll(
-                            "input[type=radio]:checked, "
-                            + "input[type=checkbox][name*=':::']:checked"),
+                            "input[type=checkbox][name*=':::']:checked"),
                         ...[...document.querySelectorAll(
                             "input[type=text][name*=':::'], textarea[name*=':::'], "
                             + "input[type=number][name*=':::'], select[name*=':::']")]
                             .filter(e => (e.value || '').trim() !== ''),
-                    ].length""")
+                    ].length""", sorted(preset_radios))
                     report["restored_on_revisit"] = restored
-                    if not restored:
+                    if not restored and any(st["answered"] for st in report["steps"]):
                         report["problems"].append(
                             "Navigated back to item 1 and nothing was selected. "
                             "Either the answers were never stored or they are not "
@@ -1133,6 +1196,9 @@ def walk(url: str, task_dir: str | None, shots: str | None, max_steps: int,
                 state = json.load(f)
             annotations = state.get("instance_id_to_label_to_value") or {}
             report["stored_instances"] = len(annotations)
+            # "Nothing to mark here" ticks are kept apart from the labels.
+            nothing = state.get("instance_id_to_nothing") or {}
+            report["stored_nothing_here"] = {k: v for k, v in nothing.items() if v}
 
             # What was stored, against what was submitted. `stored_instances`
             # counts items and has never compared values, so a study that kept
@@ -1165,10 +1231,19 @@ def walk(url: str, task_dir: str | None, shots: str | None, max_steps: int,
                     f"{len(mismatches)} answer(s) reached the server as a "
                     f"different value than the one submitted: {named}.")
 
-            if not annotations:
-                report["problems"].append(
-                    f"{state_path} exists but holds no annotations. The page "
-                    f"showed answers the server did not keep.")
+            answered_any = any(st["answered"] for st in report["steps"])
+            if not annotations and not report["stored_nothing_here"]:
+                if answered_any:
+                    report["problems"].append(
+                        f"{state_path} exists but holds no annotations. The page "
+                        f"showed answers the server did not keep.")
+                else:
+                    # An optional scheme the walk cannot draw on (`interval_label`
+                    # on a `time_series`, say) is left empty, and so is the file.
+                    report["problems"].append(
+                        f"The walk found nothing on these pages it could answer, "
+                        f"and {state_path} holds no annotations. The schemes here "
+                        f"take drawing or picking; check them by hand.")
         else:
             report["stored_instances"] = 0
             report["problems"].append(
@@ -1243,6 +1318,10 @@ def main(argv=None) -> int:
         print(f"\nReached the end: {report.get('reached_end')}")
         if "stored_instances" in report:
             print(f"Stored in user_state.json: {report['stored_instances']} instances")
+            if report.get("stored_nothing_here"):
+                print(f"Answered \"Nothing to mark here\": "
+                      f"{len(report['stored_nothing_here'])} instances "
+                      f"(the walk cannot draw, so these schemes were not exercised)")
         if "restored_on_revisit" in report:
             print(f"Restored on revisit: {report['restored_on_revisit']} selections")
         if report.get("value_mismatches"):

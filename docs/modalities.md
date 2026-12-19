@@ -50,6 +50,11 @@ Agent traces and agent evaluation are their own family — `agent-traces.md`.
 | Blind listening tests: MUSHRA, ACR, ABX and four more | *(none needed)* | `listening_test` | The page never learns which slot is which condition, so `/media/` refuses the stimulus files; `anchors` need a WAV reference |
 | Calls with a frequency range (birds, bats) | *(none needed)* | `spectrogram_annotation` | `labels` is required, and a label YAML reads as `true` or `no` is refused |
 | A map: draw areas, pin places, label regions | *(none needed)* | `geo_annotation` | Refused at boot with no `basemap`; nothing is fetched from the internet unless you name it |
+| An NMR, IR or MS spectrum | `spectrum` | `peak_picking` | With `require_review`, every suggested peak must be accepted or rejected; "Nothing to mark here" passes the item without any |
+| A small molecule, or a recognised structure to correct | `molecule` | `chemical_structure`, `viewer_selection` | A structure with a valence error blocks Next but is already saved; grading an answer key needs `[chemistry]` |
+| Astronomical image cutouts and a light curve | `fits_cutout` | any classification scheme | Refused at start without `[astro]` |
+| Multichannel microscopy (OME-Zarr, OME-TIFF) with cell labels | *(none needed)* | `microscopy` | Without `[microscopy]` the server starts and every image fails to open |
+| EEG, sleep or accelerometer recordings | `time_series` | `interval_label` | The recording's own annotations are stored only after a change or **Keep these** |
 | A protein structure or a genome locus | `protein_structure` or `genome_locus` | `viewer_selection` | `viewer_field` is the display's `key`; `engine: molstar` does not validate until its bundle is installed |
 | One line of a scanned page, for correction | `image_region` | `text_edit` | `image` inside the field is a URL the browser loads; media references are not resolved there |
 | Robot episodes, teleop logs | *(none needed)* | `episode_annotation` | Four layers; pick the ones you need |
@@ -1154,6 +1159,221 @@ reference or track need `allow_remote: true`. With the `variant-review` example,
 beside the ordinary radio answer. Rendering in a browser (igv tracks drawing,
 click-to-select) was not exercised.
 
+## Spectra, molecules, sky cutouts, microscopy and signals
+
+From 2.13 Potato has displays and schemes for laboratory data: `spectrum` with
+`peak_picking`, `molecule` with `chemical_structure` and `viewer_selection`,
+`fits_cutout` beside ordinary questions, the `microscopy` scheme, and
+`interval_label` on a `time_series` display. Each was run on 2.16.3 from
+Potato's own example project (`examples/advanced/spectrum-peak-picking`,
+`chemical-structure-correction` and `time-series-intervals`,
+`examples/image/multichannel-microscopy` and `astronomy-real-bogus`): booted,
+annotated by hand in headless Chromium, `user_state.json` read, and the matching
+export run.
+
+Three of them need an extra installed, and they fail in different places
+without it:
+
+| Type | Install | Without it |
+|---|---|---|
+| `fits_cutout` | `pip install 'potato-annotation[astro]'` | `potato start` refuses: `fits_cutout reads FITS files with astropy, which is not installed` |
+| `microscopy` | `pip install 'potato-annotation[microscopy]'` | The server starts and every item shows `The image could not be opened: Reading this microscopy file needs zarr` (`tifffile` for an OME-TIFF), with `/api/microscopy/info` answering 415 |
+| `chemical_structure` with `answer_field` | `pip install 'potato-annotation[chemistry]'` (rdkit) | The task runs; the `chemistry` export cannot grade the answer key and prints an ERROR saying so |
+
+Install `[microscopy]` before the first boot. Nothing in the start-up log says
+it is missing; the error appears only when an item is opened. The example
+spectra (JCAMP-DX) and signals (EDF+ and CSV) displayed before the `spectra` and
+`signals` extras were installed; those extras are for mzML, WFDB, Parquet and
+the other formats `setup.py` names, which were not run.
+
+### Spectra and peak picking
+
+```yaml
+instance_display:
+  fields:
+    - key: spectrum
+      type: spectrum
+      label: Spectrum
+      display_options:
+        prepick: {method: detect, prominence: 0.05, max_peaks: 30}
+        integrate: auto
+annotation_schemes:
+  - annotation_type: peak_picking
+    name: peaks
+    description: Pick the peaks and describe each one
+    viewer_field: spectrum
+    peak_fields:
+      - {name: assignment, type: text}
+      - {name: multiplicity, type: choice, options: [s, d, t, q, m, br]}
+    region_fields:
+      - {name: protons, label: nH, type: text}
+    min_peaks: 1
+    require_review: true
+    label_requirement: {required: true}
+```
+
+On the ethyl acetate ¹H spectrum the x axis ran from 9.995 down to 0 ppm, as NMR
+is read, and `prepick` listed 8 suggested peaks. Until each one was accepted or
+rejected the form said `pick at least 1 peak; accept or reject every suggested
+peak (8 left)` and Next stayed on the item. **Accept all**, an assignment and
+multiplicity typed into one peak's row, and two drags in **Integrate** mode
+gave 8 peaks and 2 regions. A region's integral is shown relative to the first
+region's (1.00 and 1.37 here).
+
+The answer is one JSON value under `peaks:::peaks`, the same shape as
+`viewer_selection`, and it came back when I navigated away and back:
+
+```json
+{"viewer": "spectrum",
+ "items": [{"kind": "peak", "x": 4.146371, "y": 263, "source": "auto",
+            "fields": {"assignment": "OCH2", "multiplicity": "q"}},
+           {"kind": "region", "from": 4.0614, "to": 4.2128, "integral": 11.11,
+            "fields": {"protons": "2"}}]}
+```
+
+`-f peak_table` writes `peaks.csv` and `peaks.jsonl`, one row per peak, region
+and rejected suggestion, with `kind`, `source` (`auto`, `model` or `manual`),
+`relative`, a `label` column joining the fields (`OCH2 / q`), and one column per
+configured field. The 10 rows matched the page.
+
+A required `peak_picking` scheme also gets "Nothing to mark here", and ticking
+it satisfies `min_peaks` and `require_review`: `walk_task.py` went through all
+three spectra that way without picking a peak. If every item has peaks, set
+`nothing_option: false` on the scheme.
+
+### Molecules and structure correction
+
+The `molecule` display draws a SMILES string or molfile with OpenChemLib and
+lists the atoms as buttons (`C1` … `N13` for the recognised aspirin). A
+`viewer_selection` scheme pointed at it records atoms; picking **wrong element**
+and then `N13` stored
+
+```json
+{"viewer": "molecule", "items": [{"atom": 12, "element": "N", "label": "wrong element"}]}
+```
+
+`atom` counts from 0; the button and the molfile count from 1.
+
+```yaml
+annotation_schemes:
+  - annotation_type: chemical_structure
+    name: corrected
+    description: Correct the structure so it matches the source image
+    prefill_field: recognised_smiles
+    answer_field: true_smiles
+    label_requirement:
+      required: true
+```
+
+The editor starts from the item's `recognised_smiles`. An item left untouched
+is still answered: the paracetamol item stored its pre-filled structure with
+`"changed": false`. Pasting `CC(=O)Oc1ccccc1C(=O)O` and pressing **Load** stored
+the new structure with `"changed": true`, its OpenChemLib SMILES, ID code and
+formula (`C9H8O4`). The answer key stays on the server: `/api/instance_data`
+returned the item without `true_smiles`, and only `/api/schemas` names the
+field.
+
+A structure with a valence error blocks Next: a carbon with five bonds made the
+form say `fix the structure: C (atom 1) has 5 bonds; it allows 4.` But the
+structure was already saved, with `problems: ["C (atom 1) has 5 bonds; it
+allows 4."]`, so an annotator who stops on that item leaves it in
+`user_state.json`. Filter the export on `problems`.
+
+`-f chemistry` writes `chemical_structures.csv`, `chemical_structures.sdf` and
+`molecule_atoms.csv` (one row per selected atom, with the 0-based `atom` and the
+molfile number). With rdkit installed, InChI and InChIKey were filled in at
+export (`identifiers_from: server`), and the answer key graded the corrected
+aspirin and the untouched paracetamol `answer_correct: 1` (`same structure`) and
+the five-bond carbon `0` (`RDKit cannot read the drawn structure`). RDKit.js, the
+browser copy that would fill the InChIKey on the page, comes from
+`potato vendor fetch rdkit`; it was not installed, and the boot log warned about
+it once.
+
+### FITS cutouts
+
+`fits_cutout` is a display only; the example asks its questions with `radio` and
+`multiselect`. The item gives the science, reference and difference files and a
+position:
+
+```json
+{"id": "cand-001",
+ "candidate": {"science": "cutouts/cand-001_sci.fits",
+               "reference": "cutouts/cand-001_ref.fits",
+               "difference": "cutouts/cand-001_diff.fits",
+               "ra": 150.1192, "dec": 2.20583, "size": 48,
+               "light_curve": "lightcurves/cand-001.csv"}}
+```
+
+The server cut each file to 48 × 48 pixels and sent PNGs, cached under
+`.potato_cache/fits/` in the task directory. One crosshair was drawn across all
+three panels, and pointing at the centre read `RA 10:00:28.61 Dec
++02:12:21.0 (150.11920°, +2.20583°) · x 48.5 y 48.5 · Science`. The light
+curve CSV (`mjd,band,mag,magerr,limit`) became four traces, `g`, `g limit`, `r`
+and `r limit`, 48 points in all, with upper limits drawn as open triangles and a
+dotted line at the epoch of the cutout. `walk_task.py` answered and stored all 4
+candidates.
+
+### Multichannel microscopy
+
+`microscopy` is a scheme with its own viewer (OpenSeadragon over tiles the
+server composites from the visible channels), so it needs no display field.
+`image_key` names an OME-Zarr or OME-TIFF in the media directory; `labels_key`,
+or a label image inside the OME-Zarr, gives the cell outlines.
+
+The annotator selects a cell by clicking it or typing its id into **Cell id**,
+then picks a class with its button. **Rectangle**, **Polygon** and
+**Point** draw regions with the `labels` classes. With `min_cells: 1` and the
+scheme required, the form said `classify at least 1 cell` until one was. Two
+cells and a rectangle stored
+
+```json
+{"image": {"width": 256, "height": 256},
+ "rois": [{"type": "bbox", "label": "damaged", "z": 1, "t": 0,
+           "coordinates": {"x": 0.298, "y": 0.300, "width": 0.154, "height": 0.116}}],
+ "cells": [{"id": "cell_1", "label_id": 1, "class": "marker positive", "z": 1, "t": 0},
+           {"id": "cell_2", "label_id": 2, "class": "dividing", "z": 1, "t": 0}],
+ "label_image": "cells"}
+```
+
+Region coordinates are fractions of the full image. `z` and `t` count from 0,
+while the page counts from 1: the same rectangle was listed as `Rectangle 1 (z 2)`.
+
+`-f microscopy` wrote `microscopy_rois.geojson` (regions in image pixels, with
+QuPath's `objectType` and `classification` properties), `microscopy_cells.csv`
+(one row per classified cell) and, per item and annotator, a class label image
+under `ome_zarr/<item>.ome.zarr/labels/<scheme>__<user>/`. Its values were the
+class numbers, 1 and 3 here (0 is unclassified), written as OME-Zarr 0.5 for the
+OME-Zarr item and 0.4 for the OME-TIFF one.
+
+### Intervals on a signal
+
+With `mode: free` a label key picks the label, a drag across the plot labels an
+interval, and a click places an event for a label with `kind: event`. One
+interval and one event on the polysomnogram stored
+
+```json
+{"intervals": [{"start": 6.000001, "end": 10.499999, "label": "artefact", "channel": null}],
+ "events": [{"time": 17.999999, "label": "arousal", "channel": null},
+            {"time": 200.5, "label": "arousal", "channel": null, "source": "file"}]}
+```
+
+`channel: null` means all channels. The last entry came from the recording's
+own annotations, which the widget showed dashed with **Keep these** and
+**Discard them**, and saved with the first change. On the second item I moved
+on without touching it, and nothing was stored for that item: the file's
+`walking` interval was on the screen and is not in `user_state.json`. If
+annotators are confirming file annotations, tell them to press **Keep these**.
+
+Three exports read the same answer:
+
+- `-f interval_label`: `intervals.csv` and `.jsonl`, one row per interval or
+  event, with `kind`, `start`, `end`, `duration`, `label`, `channel` and
+  `source` (`annotator` or `file`).
+- `-f bids_events`: `<user>/<item>_events.tsv` with `onset`, `duration`,
+  `trial_type` and `channel` (`n/a` for all channels), plus one `events.json`.
+- `-f edf_annotations`: `<user>/<item>_annotations.edf`, an EDF+ file whose only
+  signal, `EDF Annotations`, holds the three entries as TALs.
+
 ## Fieldwork, networks and cultural domains
 
 Five schemes that are not media but sit on the same pages. Each stores one
@@ -1271,7 +1491,10 @@ What actually proves it:
    evidence that headless Chromium will decode it.
 
 `running-a-task.md` has the driver. `scripts/walk_task.py` will answer a
-media task's classification questions but cannot draw a box for you.
+media task's classification questions but cannot draw a box for you. On a
+required marking scheme it ticks "Nothing to mark here" instead, and lists
+those items apart from the stored annotations, so a clean walk there says the
+pages advance and nothing about the widget.
 
 ## What has and has not been checked
 
@@ -1289,7 +1512,8 @@ Not checked:
 
 - Any widget interaction for `spectrogram_annotation`, `geo_annotation`,
   `interlinear_gloss`, `ego_network`, `free_list`, `triad_test`,
-  `hierarchical_multiselect`, `viewer_selection` and `listening_test`. For these,
+  `hierarchical_multiselect`, `listening_test`, and `viewer_selection` on a
+  protein or genome display (it was run on `molecule`). For these,
   the stored shapes are what the server kept after a post of that shape, and the
   option names come from the validator and the schema code.
 - Mol* (`engine: molstar`): the bundle was not fetched.
@@ -1299,3 +1523,11 @@ Not checked:
 - The single-clip `listening_test` methods (`condition_field`), which are quoted from Potato's docs.
 - `geotiff`, `image` and `tiles` basemaps. Only `geojson` was run.
 - The labelled-display-field case for a point cloud on 2.12.0.
+
+The spectra, molecules, cutouts, microscopy and signals section was run on
+2.16.3 (`6a42a988`) in headless Chromium, as it describes. Not run there: mzML,
+WFDB and Parquet inputs; rejecting a suggested peak, `allow_manual` and
+`max_peaks`; drawing in the `chemical_structure` editor rather than pasting;
+RDKit.js in the browser; zoom and pan on the cutouts; the polygon and point
+tools, the class keys and the time axis in `microscopy`; and `interval_label`'s
+`epoch` mode and per-channel intervals.

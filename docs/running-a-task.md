@@ -150,7 +150,7 @@ Real errors worth reacting to, seen from the client:
 
 Some widgets still call `alert()`: `tiered_annotation` (`tiered-annotation.js`,
 on a save error), `entity_linking` (`entity-linking.js`, when no span is selected), the multi-document event
-editor (on a save conflict) and the `textbox` paste block
+editor (on a save conflict) and the `text` scheme's paste block
 (`allow_paste: false`). I counted the call sites in `potato/static` and
 `potato/templates` and the total depends on what you count (the admin and solo
 dashboards, the adjudication pages, the live agent viewer, the base templates), so
@@ -402,7 +402,12 @@ Four things it is checking, each of which has shipped broken:
 4. The answers are in `user_state.json`, not just on the screen.
 
 Left alone it answers generically — first option for everything — so it proves
-the machinery works, not that the labels make sense. Two flags go further.
+the machinery works, not that the labels make sense. It cannot draw. On a
+required marking scheme (`span`, `image_annotation`, `peak_picking`,
+`interval_label`, `microscopy` and the rest that carry "Nothing to mark here")
+it ticks that box, and reports `Answered "Nothing to mark here": N instances`
+apart from the stored annotations. Those items advanced; their widget was not
+tried. Two flags go further.
 
 **`--grade`** answers the gold and attention items from the files the config
 names and reports the verdict Potato recorded for each, read out of

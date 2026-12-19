@@ -52,6 +52,17 @@ HAND_WRITTEN = [
     # Moved out of SKILL.md when it was slimmed; its tool and key names were
     # checked there and stay checked here
     os.path.join("references", "mcp.md"),
+    # Added when the guard was widened to the references with few names
+    # outside the registries. The first run found `textbox` written for the
+    # `text` scheme and a troubleshooting row 2.16.3 had made stale.
+    os.path.join("references", "recording-decisions.md"),
+    os.path.join("references", "writing-guidelines.md"),
+    os.path.join("references", "interrogating-potato.md"),
+    os.path.join("references", "worked-example.md"),
+    os.path.join("references", "reporting-upstream.md"),
+    os.path.join("references", "finding-a-design.md"),
+    os.path.join("references", "troubleshooting.md"),
+    os.path.join("references", "running-a-task.md"),
 ]
 GENERATED = [
     os.path.join("references", "annotation-types.md"),
@@ -62,6 +73,35 @@ GENERATED = [
 #: keys, literals, phase names, filenames, and the three type names the pack
 #: deliberately calls out as *not* being types.
 PROSE_IDENTIFIERS = {
+    # --- from widening HAND_WRITTEN to eight more references ---
+    # JSON fields of Potato's own responses, quoted so an agent knows what to
+    # read: the 400 body of a refused save, and `/admin/iaa` and
+    # `/admin/api/agreement` (running-a-task.md)
+    "unsatisfied_schemas", "n_overlap_items", "overall",
+    # a training item's field, shown with the mark (writing-guidelines.md)
+    "explanation",
+    # the lookup in potato/server_utils/config_key_docs.py
+    # (interrogating-potato.md)
+    "get_key_doc",
+    # a comment inside worked-example.md, which is a byte copy of Potato's
+    # full-study-skeleton config and cannot be edited to the dotted path
+    # (`attention_checks.failure_handling`)
+    "failure_handling",
+    # secrets redacted from a config before it goes into a bug report, and the
+    # GitHub CLI that files it (reporting-upstream.md)
+    "api_key", "gh",
+    # fields of the showcase manifest and its file names (finding-a-design.md)
+    "annotation_types_in_config", "citation", "metadata.json",
+    "showcase.manifest.json",
+    # named as a key Potato does NOT read, in the row that says so
+    # (troubleshooting.md)
+    "instance_per_annotator",
+    # YAML's boolean `on` (troubleshooting.md)
+    "on",
+    # shell commands and Playwright calls in the driver recipes
+    # (running-a-task.md, troubleshooting.md)
+    "cd", "kill", "killpg", "sleep", "page.mouse", "mouse.wheel",
+    "scroll_into_view_if_needed",
     # a key of one `machine_annotators.annotators` list entry (2.16.3), read
     # at every boot as that rater's answers. Inside a list entry, past where
     # the key registries describe a config; machine_raters.py reads it

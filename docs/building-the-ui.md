@@ -163,9 +163,10 @@ yourself if your annotators rely on assistive technology.
 
 `time_series`, `spectrum`, `molecule` and `fits_cutout` are new in 2.13 and
 `volume` in 2.16. Their rows give Potato's own description from the display
-registry. `volume` and `time_series` have been run for this pack, on 2.16.2
-(see "What 2.16 added to volumes" in `modalities.md`); `spectrum`, `molecule`
-and `fits_cutout` have not.
+registry. All five have been run for this pack: `volume` on 2.16.2 ("What 2.16
+added to volumes" in `modalities.md`), the other four on 2.16.3 ("Spectra,
+molecules, sky cutouts, microscopy and signals", same file). `fits_cutout` will
+not start without `pip install 'potato-annotation[astro]'`.
 
 `display_options` differ per type, and from 2.8.2-11 a key the display does not
 accept is a validation error that names the alternatives:

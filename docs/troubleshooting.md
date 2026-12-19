@@ -63,10 +63,10 @@ Each row was run on 2.12.0.
 | `Failed to load phase 'x': unhashable type: 'list'` | `instrument:` got a list of scheme dicts | It takes a **string**; use `file:` instead |
 | `` `on:` at X was read as the boolean True `` | YAML reads bare `on` as a boolean | Quote it: `"on": true` |
 | `Invalid label format: True` from a label list | Same trap in `labels:`. YAML reads bare `Yes`, `No`, `On`, `Off`, `Y`, `N` as booleans, so `labels: [Yes, No]` becomes `[True, False]` | Quote them: `labels: ["Yes", "No"]`. The scheme renders as a heading with no inputs until you do |
-| `ai_support.endpoint_type is required when ai_support is enabled` | Enabled without a model | Set `endpoint_type` |
+| `ai_support.endpoint_type is required when ai_support is enabled` | Enabled without a model | Set `ai_support.endpoint_type` |
 | `adjudication.adjudicator_users must be a non-empty list` | Enabled with no adjudicator | Name one |
 | `gold_standards.mode must be one of: training, mixed, separate` | Invented mode | Use one of the three |
-| `training.feedback must be a dictionary` / `passing_criteria` / `accuracy` | Passed a bare `true` or a number | `{show_explanations: true}`, `{min_correct: 3}` |
+| `training.feedback must be a dictionary` / `training.passing_criteria` / `gold_standards.accuracy` | Passed a bare `true` or a number | `{show_explanations: true}`, `{min_correct: 3}` |
 | `attention_checks: specify either 'frequency' or 'probability', not both` | Both set | Pick one |
 | `Configuration has both top-level 'annotation_schemes' and phase-level 'annotation_schemes'` | Mixing the two | All-or-nothing; use `file:` for phase pages |
 
@@ -114,7 +114,7 @@ Each row was run on 2.12.0.
 | Symptom | Cause | Fix |
 |---|---|---|
 | Annotators never see the last items | `max_annotations_per_user` is set below the item count, or `per_annotator_quota` is capping them lower still | Raise whichever applies; `per_annotator_quota` wins, so raising the global alone changes nothing |
-| `instance_per_annotator` has no effect | It is not read; `automatic_assignment` sub-keys are unvalidated | Use `max_annotations_per_user`, or `per_annotator_quota` for per-annotator caps |
+| `instance_per_annotator` has no effect | `automatic_assignment` is not read at all. On 2.16.3 `potato validate` says so: `Config key 'automatic_assignment' is not read, so it has no effect` | Use `max_annotations_per_user`, or `per_annotator_quota` for per-annotator caps |
 | Agreement pages are empty | No overlapping annotations yet | Not a config problem |
 | Every admin JSON route returns `403 {"error":"Admin access required"}` | They need `X-API-Key` | `cat admin_api_key.txt` in `task_dir`; `/admin` HTML is open, the APIs are not |
 | One annotator got fewer items than the others | Usually a quota set below the item count | Count annotators per item across **all** `user_state.json` files, not one |

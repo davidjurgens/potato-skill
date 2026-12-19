@@ -414,6 +414,17 @@ needs pip install 'potato-annotation[volumes]'`. `dicom_seg` copies the patient
 and study modules from the source series, so the file carries the series'
 identifying data.
 
+### Spectra, structures, microscopy and signals
+
+`peak_table` (`peak_picking`), `chemistry` (`chemical_structure`, and
+`viewer_selection` on a `molecule`), `microscopy`, and `interval_label`,
+`bids_events` and `edf_annotations` (`interval_label`) were each run on 2.16.3
+against one annotator's answers. `modalities.md`, under "Spectra, molecules, sky
+cutouts, microscopy and signals", gives the files and columns each wrote. Two
+need extras at export time: `chemistry` grades `answer_field` and fills InChIKeys
+only with `[chemistry]`, and `microscopy` writes its OME-Zarr label images only
+with `[microscopy]`.
+
 ## The CSV columns
 
 Columns are derived from what was **stored** rather than from what the config
